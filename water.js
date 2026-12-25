@@ -1,7 +1,9 @@
 // Água a sério: cada tanque é uma fila de molas que passam a onda umas às outras.
 // As moedas caem, furam a superfície e levantam salpicos.
 (function () {
-  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  // Parada quando o sistema pede menos movimento, a não ser que a pessoa ligue as animações no painel.
+  const system = matchMedia('(prefers-reduced-motion: reduce)');
+  const still = { get matches() { return system.matches && document.documentElement.dataset.motion !== 'on'; } };
   const tanks = new Set();
   const COLS = 48;
   let raf = 0, last = 0;
@@ -172,7 +174,8 @@
   }
   function wake() { if (!raf && !still.matches && !document.hidden) raf = requestAnimationFrame(frame); }
   document.addEventListener('visibilitychange', wake);
-  still.addEventListener('change', () => { for (const t of tanks) t.set(t.goal, true); wake(); });
+  const settle = () => { for (const t of tanks) t.set(t.goal, true); wake(); };
+  system.addEventListener('change', settle);
 
-  self.Water = { Tank, repaint() { for (const t of tanks) t.paint(); }, still };
+  self.Water = { Tank, repaint() { for (const t of tanks) t.paint(); }, still, system, settle };
 })();

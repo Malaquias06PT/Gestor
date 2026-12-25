@@ -40,6 +40,9 @@ canvas { border: 0 solid light-dark(#8d93b8, #8087ad); outline: 0 solid var(--go
 .sea button { pointer-events: auto }
 .sea :focus-visible { outline-color: #fff }
 .bar { display: flex; justify-content: space-between; align-items: center; gap: 12px }
+.bar h1 { margin-inline-end: auto }
+.bar { flex-wrap: wrap }
+.bar .clear { flex: none; min-height: 44px; padding-inline: 14px; font-size: 15px }
 .status, .status:disabled { background: none; opacity: 1; font-weight: 400; font-size: 14px; padding: 0; text-align: end }
 .status:enabled { text-decoration: underline; font-weight: 700 }
 .sum > p:first-child { font-size: 18px }
@@ -156,7 +159,8 @@ legend { margin-bottom: 6px }
   .find { grid-template-columns: 1fr 1fr }
   .nopots { grid-template-columns: 1fr; gap: 12px; text-align: center }
   .nopots canvas { height: 200px } .nopots .chips { justify-content: center }
+  .bar h1 { font-size: 18px } .bar .status { flex: 1 1 90px } .bar .clear { order: 3 }
   .acts .gold { flex: 1 0 100% } .acts .clear { flex: 1 }
   dialog { margin: auto 0 0; width: 100%; max-width: 100%; border-radius: 28px 28px 0 0 }
 }
-@media (prefers-reduced-motion: reduce) { *, ::backdrop { animation: none !important; transition: none !important } }
+@media (prefers-reduced-motion: reduce) { :root:not([data-motion=on]) *, :root:not([data-motion=on]) ::backdrop { animation: none !important; transition: none !important } }

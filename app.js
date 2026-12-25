@@ -16,6 +16,22 @@
   let blocked = new Set(); // valores mensais à espera de dinheiro
   let range = Number(remember('range')) || 30;
   const jars = new Map(); // id do cofre -> os seus elementos e o seu tanque
+  function showMotion() {
+    $('motion').hidden = !Water.system.matches;
+    $('motion').textContent = Water.still.matches ? 'Ligar animações' : 'Desligar animações';
+  }
+  if (remember('motion') === 'on') document.documentElement.dataset.motion = 'on';
+  $('motion').onclick = () => {
+    const on = Water.still.matches;
+    document.documentElement.dataset.motion = on ? 'on' : 'off';
+    remember('motion', on ? 'on' : 'off');
+    Water.settle();
+    showMotion();
+    if (on) sea.pour(12, sea.goal);
+  };
+  Water.system.addEventListener('change', showMotion);
+  showMotion();
+
   const sea = new Water.Tank($('sea'), 'sea');
   const ghost = new Water.Tank($('ghost'), 'jar');
   ghost.set(.3, true);
