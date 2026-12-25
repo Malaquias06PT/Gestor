@@ -160,6 +160,13 @@
         g.fillStyle = shade; g.fill();
         g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 1.2;
         for (const u of this.bubbles) { g.beginPath(); g.arc(u.x, u.y, u.r, 0, 7); g.stroke(); }
+        // Linha de néon à superfície.
+        const step = jar ? 4 : 8;
+        g.beginPath();
+        for (let x = b.x; x < b.x + b.w + step; x += step) g.lineTo(x, this.wave(x, 0));
+        g.lineCap = g.lineJoin = 'round';
+        g.strokeStyle = this.color; g.globalAlpha = .35; g.lineWidth = 9; g.stroke();
+        g.strokeStyle = jar ? 'rgba(255,255,255,.85)' : '#19e3ff'; g.globalAlpha = 1; g.lineWidth = 2; g.stroke();
       }
       g.restore();
       for (const c of this.coins) {

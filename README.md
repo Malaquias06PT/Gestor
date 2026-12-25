@@ -20,9 +20,9 @@ No dia certo, o painel regista o valor quando o abres. Se não houver dinheiro q
 
 ![Gráfico do total nos últimos 30 dias](imagens/evolucao.png)
 
-## No telemóvel, em modo escuro
+## No telemóvel
 
-<img src="imagens/telemovel.png" width="320" alt="O painel no telemóvel em modo escuro">
+<img src="imagens/telemovel.png" width="320" alt="O painel no telemóvel">
 
 Os valores nas imagens são de exemplo.
 

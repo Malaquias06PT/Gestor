@@ -3,17 +3,19 @@
 <head>
 <meta charset="utf-8">
 <title>Gestor financeiro</title>
-<meta name="claude:search" content="Painel de finanças pessoais em português. Adicionas dinheiro, crias valores que se repetem todos os meses, crias cofres com objetivos e moves dinheiro entre eles; cada cofre é um frasco de vidro que se enche de líquido animado. Tem modo claro e modo escuro. Mostra o total, a evolução e a lista de movimentos. Também conhecido como gestor de dinheiro, mealheiro, poupanças ou orçamento por envelopes.">
+<meta name="claude:search" content="Painel de finanças pessoais em português. Adicionas dinheiro, crias valores que se repetem todos os meses, crias cofres com objetivos e moves dinheiro entre eles; cada cofre é um frasco de vidro que se enche de líquido animado. Visual futurista com listras de néon, em modo escuro ou claro. Mostra o total, a evolução e a lista de movimentos. Também conhecido como gestor de dinheiro, mealheiro, poupanças ou orçamento por envelopes.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="icone.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icone.png">
-<script>try { const m = localStorage.getItem('gestor.mode'); if (m) document.documentElement.dataset.mode = m; } catch {}</script>
+<script>try { document.documentElement.dataset.mode = 'dark'; const m = localStorage.getItem('gestor.mode'); if (m) document.documentElement.dataset.mode = m; } catch {}</script>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Rubik:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div class="neon" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
 <header class="sea">
+  <div class="neon" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <canvas id="sea" aria-hidden="true"></canvas>
   <div class="wrap">
     <div class="bar">

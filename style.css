@@ -1,11 +1,12 @@
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#fff, #0c0e1a); --ink: light-dark(#12142b, #eef0ff); --soft: light-dark(#5a5e7a, #a3a8c7);
-  --line: light-dark(#dfe1ee, #2a2e47); --fill: light-dark(#f0f1f9, #1a1d30); --card: light-dark(#fff, #161929);
-  --sea: light-dark(#2f43f2, #161d63); --deep: light-dark(#1a279f, #2f40e0); --gold: #ffd034;
-  --blue: light-dark(#2f43f2, #7f8dff); --bad: light-dark(#c42a2b, #ff8685); --good: light-dark(#00700f, #53c556);
+  --bg: light-dark(#f6f6ff, #070815); --ink: light-dark(#12142b, #eef0ff); --soft: light-dark(#5a5e7a, #a3a8c7);
+  --line: light-dark(#dcdff2, #2a2f55); --fill: light-dark(#eceefb, #1b1f3d); --card: light-dark(#fff, #10132a);
+  --sea: light-dark(#2f43f2, #0b0d2e); --deep: light-dark(#1a279f, #2f40e0); --gold: #ffd034;
+  --blue: light-dark(#2f43f2, #35e4ff); --bad: light-dark(#c42a2b, #ff8685); --good: light-dark(#00700f, #53c556);
   --c0: light-dark(#257de0, #338ced); --c1: light-dark(#f47230, #e76624); --c2: light-dark(#00b894, #00a888); --c3: light-dark(#f2a600, #d28e05);
   --c4: light-dark(#ee7fac, #e24d8b); --c5: light-dark(#008a17, #0aac23); --c6: light-dark(#6a4ce2, #9887ef); --c7: light-dark(#ec4647, #eb6263);
+  --cyan: #19e3ff; --pink: #ff2fd0; --violet: #8b5cff; --tech: 'Chakra Petch', Rubik, system-ui, sans-serif;
   --spring: cubic-bezier(.3, 1.5, .5, 1); --ease: cubic-bezier(.2, .8, .2, 1);
 }
 :root[data-theme=light] { color-scheme: light }
@@ -17,9 +18,28 @@
 [hidden] { display: none !important }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 Rubik, system-ui, sans-serif; overflow-x: clip }
 h1, h2, h3, p, dl, dd, ul, fieldset { margin: 0; padding: 0; border: 0 }
+h1, h2, h3, .total, dd, .have, .money input { font-family: var(--tech) }
 h1 { font-size: 20px; font-weight: 700; white-space: nowrap; flex: none }
 h2 { font-size: clamp(26px, 4vw, 34px); line-height: 1.1; font-weight: 700 }
 h3 { font-size: 22px; line-height: 1.2 }
+/* Fundo: faixas largas e transparentes, com linhas de néon por cima. Só se mexem com transform. */
+.neon { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none }
+.neon i { position: absolute; top: -40%; height: 180%; left: var(--x); width: var(--w, 3px); rotate: 28deg; background: linear-gradient(transparent, var(--c) 30% 70%, transparent); animation: drift var(--t, 16s) ease-in-out infinite alternate }
+.neon i:nth-child(1) { --x: 4%; --w: 120px; --c: rgb(139 92 255 / .2); --t: 19s }
+.neon i:nth-child(2) { --x: 14%; --c: var(--pink); --t: 13s }
+.neon i:nth-child(3) { --x: 17%; --w: 34px; --c: rgb(255 47 208 / .22); --t: 13s }
+.neon i:nth-child(4) { --x: 47%; --w: 200px; --c: rgb(25 227 255 / .1); --t: 23s }
+.neon i:nth-child(5) { --x: 63%; --w: 2px; --c: var(--violet); --t: 17s }
+.neon i:nth-child(6) { --x: 76%; --w: 90px; --c: rgb(255 47 208 / .15); --t: 21s }
+.neon i:nth-child(7) { --x: 85%; --c: var(--cyan); --t: 14s }
+.neon i:nth-child(8) { --x: 88%; --w: 26px; --c: rgb(25 227 255 / .26); --t: 14s }
+.neon i:nth-child(2), .neon i:nth-child(5), .neon i:nth-child(7) { box-shadow: 0 0 22px 1px var(--c) }
+/* As duas últimas são riscos de luz que atravessam o ecrã. */
+.neon i:nth-child(n + 9) { --w: 4px; top: 0; height: 34vh; background: linear-gradient(transparent, var(--c)); border-radius: 4px; animation: streak 5s linear infinite }
+.neon i:nth-child(9) { --x: 34%; --c: var(--cyan) }
+.neon i:nth-child(10) { --x: 92%; --c: var(--pink); animation-duration: 7s; animation-delay: -3s }
+.sea .neon { position: absolute; z-index: 0 }
+.sea .sum, .sea .brand { text-shadow: 0 0 12px var(--sea), 0 0 4px var(--sea) }
 .wrap { max-width: 1240px; margin: auto; padding-inline: max(5vw, 16px) }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 
@@ -37,9 +57,9 @@ button:disabled { opacity: .55; cursor: default }
 input, select { width: 100%; background: var(--fill); padding: 0 14px }
 input::placeholder { color: var(--soft); opacity: 1 }
 
-.sea { position: relative; background: var(--sea); color: #fff; overflow: hidden }
+.sea { position: relative; isolation: isolate; border-bottom: 2px solid var(--cyan); box-shadow: 0 0 28px rgb(25 227 255 / .45); background: var(--sea); color: #fff; overflow: hidden }
 .sea canvas { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--deep) }
-canvas { border: 0 solid light-dark(#8d93b8, #8087ad); outline: 0 solid var(--gold); display: block; touch-action: pan-y }
+canvas { border: 0 solid light-dark(#7f87c4, #7fe9ff); outline: 0 solid var(--gold); display: block; touch-action: pan-y }
 .sea .wrap { position: relative; pointer-events: none; display: grid; gap: clamp(28px, 6vh, 56px); padding-block: 18px clamp(56px, 9vh, 96px) }
 .sea button { pointer-events: auto }
 .sea :focus-visible { outline-color: #fff }
@@ -68,7 +88,12 @@ canvas { border: 0 solid light-dark(#8d93b8, #8087ad); outline: 0 solid var(--go
 .acts button { min-height: 54px; padding-inline: 24px; border-radius: 18px }
 .clear, .clear:hover:not(:disabled) { background: #fff; color: #12142b }
 
-section { margin-top: clamp(40px, 6vw, 72px) }
+section, footer { position: relative; margin-top: clamp(24px, 3.5vw, 40px); padding: clamp(18px, 3vw, 36px); border: 1px solid light-dark(#cfd3f5, #2c3270); border-radius: 6px; background: color-mix(in srgb, var(--card), transparent 14%) }
+/* Cantos acesos, como num visor. */
+section::before, section::after { content: ''; position: absolute; width: 34px; height: 34px; border: 3px solid var(--cyan); pointer-events: none }
+section::before { inset: -2px auto auto -2px; border-width: 3px 0 0 3px; border-top-left-radius: 6px }
+section::after { inset: auto -2px -2px auto; border-width: 0 3px 3px 0; border-bottom-right-radius: 6px; border-color: var(--pink) }
+section h2::after { content: ''; display: inline-block; width: 58px; height: .5em; margin-inline-start: 14px; background: repeating-linear-gradient(115deg, var(--pink) 0 6px, transparent 6px 13px) }
 .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px }
 .pots { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 32px 20px }
 .pot { text-align: center; animation: arrive .6s var(--spring) }
@@ -80,7 +105,7 @@ section { margin-top: clamp(40px, 6vw, 72px) }
 .pot .have { font-size: 26px; font-weight: 700; line-height: 1.2; letter-spacing: -.02em }
 .pot .goal { font-size: 14px; color: var(--soft); min-height: 21px }
 .pot .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px auto 0; max-width: 220px }
-.pot .duo button { padding: 0 6px }
+.pot .duo button { padding: 0 2px }
 .pot .quiet { background: none; font-size: 15px }
 .pot .quiet:hover { background: var(--fill) }
 form h2 { overflow-wrap: anywhere }
@@ -103,7 +128,7 @@ dd { font-size: 26px; font-weight: 700; line-height: 1.2; letter-spacing: -.02em
 .area { fill: url(#fade); transform-origin: bottom; transform-box: fill-box; animation: grow .9s var(--ease) }
 #fade stop { stop-color: var(--blue) }
 .pulse { fill: var(--blue); transform-box: fill-box; transform-origin: center; animation: pulse 2.2s ease-out infinite }
-.curve { fill: none; stroke: var(--blue); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 1; animation: trace 1s var(--ease) }
+.curve { filter: drop-shadow(0 0 5px var(--blue)); fill: none; stroke: var(--blue); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 1; animation: trace 1s var(--ease) }
 .cross { stroke: var(--soft) }
 .dot { fill: var(--blue); stroke: var(--bg); stroke-width: 2 }
 .tip { position: absolute; top: 0; left: 0; pointer-events: none; background: var(--ink); color: var(--bg); padding: 6px 12px; border-radius: 12px; font-size: 14px; white-space: nowrap; transition: transform .12s linear }
@@ -134,10 +159,10 @@ dd { font-size: 26px; font-weight: 700; line-height: 1.2; letter-spacing: -.02em
 .moves strong { grid-area: 1 / 2 / 3; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap }
 .empty { padding: 20px 8px; color: var(--soft) }
 #more { margin-top: 16px }
-footer { margin-block: clamp(40px, 6vw, 72px) 40px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center }
+footer { margin-bottom: 40px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center }
 footer p { color: var(--soft); font-size: 14px }
 
-dialog { border: 0; padding: 0; margin: auto; width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); border-radius: 28px; background: var(--card); color: var(--ink); overflow-y: auto;
+dialog { border: 1px solid var(--cyan); box-shadow: 0 0 40px rgb(25 227 255 / .25); padding: 0; margin: auto; width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); border-radius: 28px; background: var(--card); color: var(--ink); overflow-y: auto;
   opacity: 0; transform: translateY(40px) scale(.96); transition: opacity .25s, transform .45s var(--spring), overlay .25s allow-discrete, display .25s allow-discrete }
 dialog::backdrop { background: rgb(8 10 40 / 0); transition: background .25s, overlay .25s allow-discrete, display .25s allow-discrete }
 dialog[open] { opacity: 1; transform: none }
@@ -180,6 +205,8 @@ section { animation: rise linear both; animation-timeline: view(); animation-ran
 .acts :nth-child(2) { animation-delay: .07s } .acts :nth-child(3) { animation-delay: .14s }
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal }
 
+@keyframes drift { from { transform: translate(-46px, 0) } to { transform: translate(70px, 0) } }
+@keyframes streak { from { transform: translateY(-60vh) } 60%, to { transform: translateY(170vh) } }
 @keyframes ripple { to { transform: translate(-50%, -50%) scale(1); opacity: 0 } }
 @keyframes rise { from { transform: translateY(70px); opacity: .35 } }
 @keyframes bump { 40% { transform: scale(1.12) } }
@@ -198,6 +225,8 @@ section { animation: rise linear both; animation-timeline: view(); animation-ran
   .plot svg { height: 230px }
 }
 @media (max-width: 520px) {
+  main.wrap { padding-inline: 10px }
+  section, footer { padding: 20px 14px }
   .pots { grid-template-columns: 1fr 1fr; gap: 28px 12px }
   .pot canvas { height: 200px }
   .pot .have { font-size: clamp(17px, 5.4vw, 22px) }
