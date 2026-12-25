@@ -40,6 +40,7 @@ Em **Code**, escolhe **Download ZIP**, extrai a pasta e abre o `index.html` no n
 | `core.js` | Regras do dinheiro: saldos, validação, histórico |
 | `store.js` | Onde os dados são guardados |
 | `water.js` | Simulação da água e das moedas |
+| `icone.svg` | Ícone do site |
 | `app.js` | Ecrã e interação |
 
 Testes: `node --test`

@@ -18,7 +18,8 @@
     // shape: 'sea' enche a caixa toda, 'jar' desenha um frasco de vidro.
     constructor(canvas, shape) {
       Object.assign(this, { canvas, shape, ctx: canvas.getContext('2d'), h: new Float32Array(COLS), v: new Float32Array(COLS) });
-      this.level = 0; this.goal = 0; this.coins = []; this.drops = []; this.timers = new Set();
+      this.level = 0; this.goal = 0; this.coins = []; this.drops = []; this.bubbles = [];
+      this.stars = Array.from({ length: 46 }, () => [Math.random(), Math.random() * .8, .6 + Math.random() * 1.3, Math.random() * 7]); this.timers = new Set();
       this.t = Math.random() * 9; this.on = true;
       canvas.tank = this;
       tanks.add(this); seen.observe(canvas); sized.observe(canvas);
@@ -37,6 +38,7 @@
     paint() {
       const s = getComputedStyle(this.canvas);
       this.color = s.color; this.glass = s.getPropertyValue('border-top-color'); this.coin = s.getPropertyValue('outline-color');
+      this.night = this.shape === 'sea' && (s.colorScheme === 'dark' || (s.colorScheme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches));
       this.draw();
     }
     fit() {
@@ -106,6 +108,13 @@
         } else { c.wet += dt; c.vy += (46 - c.vy) * dt * 3; c.y = Math.min(b.y + b.h - c.r, c.y + c.vy * dt); }
       }
       this.coins = this.coins.filter(c => c.wet < 1.5);
+      // Bolhas de vez em quando, só onde há água para subirem.
+      const deep = b.y + b.h - top, sea = this.shape === 'sea';
+      if (deep > 24 && this.bubbles.length < (sea ? 22 : 7) && Math.random() < dt * (sea ? 6 : 1.4)) {
+        this.bubbles.push({ x: b.x + b.w * (.1 + Math.random() * .8), y: b.y + b.h - 8, r: 1.5 + Math.random() * (sea ? 4 : 2.5), k: Math.random() * 7 });
+      }
+      for (const u of this.bubbles) { u.y -= (18 + u.r * 9) * dt; u.x += Math.sin(this.t * 2.4 + u.k) * 10 * dt; }
+      this.bubbles = this.bubbles.filter(u => u.y > top + u.r + 6);
       for (const d of this.drops) { d.vy += 900 * dt; d.x += d.vx * dt; d.y += d.vy * dt; }
       this.drops = this.drops.filter(d => d.y < top + 8);
     }
@@ -137,6 +146,11 @@
       g.clearRect(0, 0, this.w, this.H);
       g.save();
       if (jar) { this.jar(); g.globalAlpha = .1; g.fillStyle = this.glass; g.fill(); g.globalAlpha = 1; g.clip(); }
+      if (!jar && this.night) {
+        g.fillStyle = '#fff';
+        for (const [x, y, r, k] of this.stars) { g.globalAlpha = .3 + .5 * Math.abs(Math.sin(this.t * .8 + k)); g.beginPath(); g.arc(x * this.w, y * this.H, r, 0, 7); g.fill(); }
+        g.globalAlpha = 1;
+      }
       if (this.level > .002 || this.goal > .002) {
         g.fillStyle = this.color;
         g.globalAlpha = .4; this.body(1); g.fill();
@@ -144,6 +158,8 @@
         const top = this.surface(), shade = g.createLinearGradient(0, top, 0, b.y + b.h);
         shade.addColorStop(0, jar ? 'rgba(255,255,255,.2)' : 'rgba(110,130,255,.22)'); shade.addColorStop(.35, jar ? 'rgba(255,255,255,0)' : 'rgba(110,130,255,0)'); shade.addColorStop(1, 'rgba(0,0,30,.22)');
         g.fillStyle = shade; g.fill();
+        g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 1.2;
+        for (const u of this.bubbles) { g.beginPath(); g.arc(u.x, u.y, u.r, 0, 7); g.stroke(); }
       }
       g.restore();
       for (const c of this.coins) {

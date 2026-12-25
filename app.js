@@ -20,6 +20,105 @@
     $('motion').hidden = !Water.system.matches;
     $('motion').textContent = Water.still.matches ? 'Ligar animações' : 'Desligar animações';
   }
+  /* ---------- Efeitos ---------- */
+
+  const calm = () => Water.still.matches;
+
+  // Faz um valor contar até ao novo número e dar um salto quando muda.
+  const rolling = new Map();
+  function roll(out, cents, plus) {
+    const show = v => { out.textContent = (plus && v > 0 ? '+' : '') + euro(v); };
+    const r = rolling.get(out), from = r ? r.now : 0;
+    if (r) { if (r.to === cents) return; cancelAnimationFrame(r.raf); }
+    const s = { now: from, to: cents, raf: 0 }, start = performance.now();
+    rolling.set(out, s);
+    if (calm() || document.hidden) { s.now = cents; return show(cents); }
+    if (r) { out.classList.remove('bump'); void out.offsetWidth; out.classList.add('bump'); }
+    const tick = now => {
+      const k = Math.max(0, Math.min(1, (now - start) / 900));
+      s.now = Math.round(from + (cents - from) * (1 - (1 - k) ** 4));
+      show(s.now);
+      if (k < 1) s.raf = requestAnimationFrame(tick);
+    };
+    tick(start);
+  }
+
+  function bit(cls, frames, options) {
+    const b = el('i', 'bit ' + cls);
+    document.body.append(b);
+    b.animate(frames, { fill: 'both', ...options }).finished.then(() => b.remove(), () => b.remove());
+    return b;
+  }
+  // Moedas a saltar de um ponto do ecrã.
+  function burst(x, y, n) {
+    if (calm()) return;
+    for (let i = 0; i < n; i++) {
+      const a = -Math.PI * (.15 + Math.random() * .7), d = 60 + Math.random() * 110, dx = Math.cos(a) * d, dy = Math.sin(a) * d, at = (u, v, s, r) => `translate(${x + u - 10}px, ${y + v - 10}px) scale(${s}) rotateY(${r}deg)`;
+      bit('money', [{ transform: at(0, 0, .3, 0) }, { transform: at(dx, dy, 1, 360), easing: 'ease-in', offset: .4 }, { transform: at(dx * 1.5, 260, .7, 900), opacity: 0 }], { duration: 900 + Math.random() * 400, easing: 'cubic-bezier(.1,.7,.4,1)' });
+    }
+  }
+  const burstFrom = (e, n) => { const r = e.getBoundingClientRect(); burst(r.x + r.width / 2, r.y + r.height / 2, n); };
+  // Papelinhos quando um cofre chega ao objetivo.
+  function party() {
+    if (calm()) return;
+    for (let i = 0; i < 80; i++) {
+      const x = Math.random() * innerWidth, w = 6 + Math.random() * 7, turn = 400 + Math.random() * 900, b = bit('', [
+        { transform: `translate(${x}px, -30px) rotate(0) rotateX(0)` },
+        { transform: `translate(${x + (Math.random() - .5) * 260}px, ${innerHeight + 30}px) rotate(${turn}deg) rotateX(${turn * 2}deg)` },
+      ], { duration: 1900 + Math.random() * 1800, delay: Math.random() * 700, easing: 'cubic-bezier(.3,.2,.7,1)' });
+      b.style.cssText = `width:${w}px;height:${w * 1.7}px;border-radius:2px;background:${i % 3 ? `var(--c${i % 8})` : 'var(--gold)'}`;
+    }
+  }
+
+  // Onda em qualquer botão, a partir de onde se carrega.
+  document.addEventListener('pointerdown', e => {
+    const b = e.target.closest('button');
+    if (!b || b.disabled || calm() || b.id === 'coin') return;
+    const r = b.getBoundingClientRect(), size = Math.hypot(r.width, r.height) * 2, s = el('span', 'ripple');
+    s.style.cssText = `width:${size}px;height:${size}px;left:${e.clientX - r.left}px;top:${e.clientY - r.top}px`;
+    s.addEventListener('animationend', () => s.remove());
+    b.append(s);
+  });
+
+  // O frasco inclina-se para o rato.
+  function tilt(canvas) {
+    canvas.addEventListener('pointermove', e => {
+      if (calm() || e.pointerType === 'touch') return;
+      const r = canvas.getBoundingClientRect();
+      canvas.style.setProperty('--ry', ((e.clientX - r.left) / r.width - .5) * 22 + 'deg');
+      canvas.style.setProperty('--rx', (.5 - (e.clientY - r.top) / r.height) * 14 + 'deg');
+      canvas.style.setProperty('--s', 1.04);
+    });
+    canvas.addEventListener('pointerleave', () => { for (const p of ['--rx', '--ry', '--s']) canvas.style.removeProperty(p); });
+  }
+
+  // Quando um cofre entra ou sai, os outros deslizam para o novo lugar.
+  function glide(change) {
+    const was = new Map([...$('pots').children].map(b => [b, b.getBoundingClientRect()]));
+    change();
+    if (calm()) return;
+    for (const [b, a] of was) {
+      if (!b.isConnected) continue;
+      const z = b.getBoundingClientRect(), dx = a.x - z.x, dy = a.y - z.y;
+      if (dx || dy) b.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 550, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    }
+  }
+
+  /* ---------- Modo escuro ---------- */
+
+  const isDark = () => getComputedStyle(document.documentElement).colorScheme === 'dark' || (getComputedStyle(document.documentElement).colorScheme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+  const showMode = () => $('mode').setAttribute('aria-pressed', isDark());
+  $('mode').onclick = () => {
+    const next = isDark() ? 'light' : 'dark';
+    const change = () => { document.documentElement.dataset.mode = next; remember('mode', next); showMode(); Water.repaint(); };
+    if (calm() || !document.startViewTransition) return change();
+    const r = $('mode').getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    document.startViewTransition(change).ready.then(() => document.documentElement.animate(
+      { clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${far}px at ${x}px ${y}px)`] },
+      { duration: 650, easing: 'cubic-bezier(.4,0,.2,1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
+  };
+  showMode();
+
   if (remember('motion') === 'on') document.documentElement.dataset.motion = 'on';
   $('motion').onclick = () => {
     const on = Water.still.matches;
@@ -33,6 +132,7 @@
   showMotion();
 
   const sea = new Water.Tank($('sea'), 'sea');
+  $('coin').onclick = () => { burstFrom($('coin'), 7); sea.pour(5, sea.goal); };
   const ghost = new Water.Tank($('ghost'), 'jar');
   ghost.set(.3, true);
 
@@ -64,26 +164,13 @@
     t.firstElementChild.textContent = text;
     b.hidden = !undo;
     b.onclick = () => { t.hidePopover(); undo(); };
+    t.style.setProperty('--life', undo ? '8s' : '3.5s');
     t.showPopover();
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => t.matches(':popover-open') && t.hidePopover(), undo ? 8000 : 3500);
   }
 
   /* ---------- Desenho ---------- */
-
-  let shownTotal = 0, countRaf;
-  function countTo(target) {
-    cancelAnimationFrame(countRaf);
-    const from = shownTotal, start = performance.now(), out = $('total');
-    out.classList.toggle('long', euro(target).length > 12);
-    const tick = now => {
-      const k = Water.still.matches ? 1 : Math.min(1, (now - start) / 900);
-      shownTotal = Math.round(from + (target - from) * (1 - (1 - k) ** 4));
-      out.textContent = euro(shownTotal);
-      if (k < 1) countRaf = requestAnimationFrame(tick);
-    };
-    tick(start);
-  }
 
   const coinsFor = cents => Math.max(3, Math.min(16, Math.round(Math.log10(cents / 100 + 1) * 5)));
   function flow(tank, level, diff, live) {
@@ -97,26 +184,29 @@
     const bal = Core.balances(docs), old = before && Core.balances(before);
     const all = Core.total(docs), free = bal.get(MAIN), pots = Core.pots(docs);
 
-    if (all !== shownTotal || !before) countTo(all);
+    $('total').classList.toggle('long', euro(all).length > 12);
+    roll($('total'), all);
     $('split').textContent = !ready ? '' : !all ? 'Começa por adicionar o dinheiro que tens agora.' : pots.length ? `${euro(free)} livres e ${euro(all - free)} em cofres` : 'Tudo livre. Cria um cofre para começares a separar.';
     flow(sea, all ? .1 + .62 * free / all : .06, old ? free - old.get(MAIN) : 0, !!old);
 
-    for (const [id, j] of jars) if (!pots.some(p => p.id === id)) { j.tank.remove(); j.box.remove(); jars.delete(id); }
-    pots.forEach((p, i) => {
-      const j = jars.get(p.id) || makeJar(p.id), have = bal.get(p.id) || 0, was = old?.get(p.id) || 0;
-      if ($('pots').children[i] !== j.box) $('pots').insertBefore(j.box, $('pots').children[i] || null);
-      if (j.color !== p.color) { j.color = p.color; j.box.style.setProperty('--c', `var(--c${p.color})`); j.tank.paint(); }
-      j.name.textContent = p.name;
-      j.name.setAttribute('aria-label', 'Editar cofre ' + p.name);
-      j.edit.setAttribute('aria-label', 'Editar ' + p.name);
-      j.del.setAttribute('aria-label', 'Eliminar ' + p.name);
-      j.have.textContent = euro(have);
-      const pct = p.goal ? Math.floor(have / p.goal * 100) : 0;
-      j.goal.textContent = !p.goal ? (all ? `${Math.round(have / all * 100)}% do teu dinheiro` : 'Sem objetivo') : pct >= 100 ? `Cheio. Objetivo de ${euro(p.goal)}` : `${pct}% de ${euro(p.goal)}`;
-      j.take.disabled = !have;
-      const level = p.goal ? Math.min(1, have / p.goal) * .93 : all ? have / all * .93 : 0;
-      flow(j.tank, have ? Math.max(.03, level) : 0, have - was, !!old);
-      if (old && p.goal && was < p.goal && have >= p.goal) { j.tank.pour(26, .93); toastFull = p.name; }
+    glide(() => {
+      for (const [id, j] of jars) if (!pots.some(p => p.id === id)) { rolling.delete(j.have); j.tank.remove(); j.box.remove(); jars.delete(id); }
+      pots.forEach((p, i) => {
+        const j = jars.get(p.id) || makeJar(p.id), have = bal.get(p.id) || 0, was = old?.get(p.id) || 0;
+        if ($('pots').children[i] !== j.box) $('pots').insertBefore(j.box, $('pots').children[i] || null);
+        if (j.color !== p.color) { j.color = p.color; j.box.style.setProperty('--c', `var(--c${p.color})`); j.tank.paint(); }
+        j.name.textContent = p.name;
+        j.name.setAttribute('aria-label', 'Editar cofre ' + p.name);
+        j.edit.setAttribute('aria-label', 'Editar ' + p.name);
+        j.del.setAttribute('aria-label', 'Eliminar ' + p.name);
+        roll(j.have, have);
+        const pct = p.goal ? Math.floor(have / p.goal * 100) : 0;
+        j.goal.textContent = !p.goal ? (all ? `${Math.round(have / all * 100)}% do teu dinheiro` : 'Sem objetivo') : pct >= 100 ? `Cheio. Objetivo de ${euro(p.goal)}` : `${pct}% de ${euro(p.goal)}`;
+        j.take.disabled = !have;
+        const level = p.goal ? Math.min(1, have / p.goal) * .93 : all ? have / all * .93 : 0;
+        flow(j.tank, have ? Math.max(.03, level) : 0, have - was, !!old);
+        if (old && p.goal && was < p.goal && have >= p.goal) { j.tank.pour(26, .93); toastFull = p.name; party(); }
+      });
     });
     $('pots').hidden = !pots.length;
     $('nopots').hidden = !ready || !!pots.length;
@@ -140,6 +230,7 @@
     take.onclick = () => openMove({ mode: 'shift', from: id, to: MAIN });
     duo.append(put, take, edit, del); box.append(canvas, name, have, goal, duo);
     $('pots').append(box);
+    tilt(canvas);
     const j = { box, name, have, goal, take, edit, del, tank: new Water.Tank(canvas, 'jar') };
     jars.set(id, j);
     return j;
@@ -165,7 +256,7 @@
       const li = el('li', m.id === fresh ? 'new' : ''), b = el('button');
       b.type = 'button';
       b.append(el('b', '', moveTitle(m)), el('small', '', `${longDate(m.date)}, ${movePath(m)}`),
-        el('strong', '', (m.from === EXT ? '+' : m.to === EXT ? '−' : '') + euro(m.cents)));
+        el('strong', m.from === EXT ? 'plus' : '', (m.from === EXT ? '+' : m.to === EXT ? '−' : '') + euro(m.cents)));
       b.onclick = () => openMove({ id: m.id });
       li.append(b);
       return li;
@@ -180,13 +271,13 @@
     const plans = Core.plans(docs), s = Core.monthly(docs), today = Core.day(new Date());
     $('msum').hidden = !plans.length;
     $('noplans').hidden = !ready || !!plans.length;
-    $('min').textContent = euro(s.entered); $('mout').textContent = euro(s.left);
-    $('msave').textContent = euro(s.saved); $('mrest').textContent = euro(s.entered - s.left - s.saved);
+    roll($('min'), s.entered); roll($('mout'), s.left);
+    roll($('msave'), s.saved); roll($('mrest'), s.entered - s.left - s.saved);
     $('plans').replaceChildren(...plans.map(p => {
       const late = blocked.has(p.id) && p.next <= today, li = el('li', late ? 'late' : ''), b = el('button');
       b.type = 'button';
       b.append(el('b', '', p.name), el('small', '', late ? `Falta registar o de ${longDate(p.next)}: não há dinheiro que chegue` : `Dia ${p.day}, próximo a ${longDate(p.next)}, ${movePath(p)}`),
-        el('strong', '', (p.from === EXT ? '+' : p.to === EXT ? '−' : '') + euro(p.cents)));
+        el('strong', p.from === EXT ? 'plus' : '', (p.from === EXT ? '+' : p.to === EXT ? '−' : '') + euro(p.cents)));
       b.onclick = () => openPlan(p.id);
       li.append(b);
       if (late) {
@@ -214,9 +305,9 @@
   let plot = null;
   function renderChart() {
     const svg = $('chart'), h = Core.history(docs, range, new Date());
-    $('entered').textContent = euro(h.entered);
-    $('left').textContent = euro(h.left);
-    $('net').textContent = (h.entered > h.left ? '+' : '') + euro(h.entered - h.left);
+    roll($('entered'), h.entered);
+    roll($('left'), h.left);
+    roll($('net'), h.entered - h.left, true);
     for (const b of $('range').children) b.setAttribute('aria-pressed', Number(b.dataset.n) === range);
     const W = svg.clientWidth, H = svg.clientHeight;
     if (!W) return;
@@ -227,9 +318,9 @@
     const line = h.points.map((p, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p.cents).toFixed(1)).join('');
     const tag = (i, a) => `<text x="${x(i)}" y="${H - 6}" text-anchor="${a}">${longDate(h.points[i].date, { day: 'numeric', month: 'short' })}</text>`;
     // Só entram aqui números e datas já validados, nunca texto escrito por alguém.
-    svg.innerHTML = [0, 1, 2].map(k => `<line class="grid" x1="${L}" x2="${R}" y1="${y(k * step)}" y2="${y(k * step)}"/><text x="${L - 10}" y="${y(k * step) + 4}" text-anchor="end">${short(k * step)}</text>`).join('')
+    svg.innerHTML = '<defs><linearGradient id="fade" x2="0" y2="1"><stop stop-opacity=".34"/><stop offset="1" stop-opacity=".04"/></linearGradient></defs>' + [0, 1, 2].map(k => `<line class="grid" x1="${L}" x2="${R}" y1="${y(k * step)}" y2="${y(k * step)}"/><text x="${L - 10}" y="${y(k * step) + 4}" text-anchor="end">${short(k * step)}</text>`).join('')
       + tag(0, 'start') + tag(n >> 1, 'middle') + tag(n - 1, 'end')
-      + `<path class="area" d="${line}L${R} ${B}L${L} ${B}Z"/><path class="curve" pathLength="1" d="${line}"/><g hidden><line class="cross" y1="${T}" y2="${B}"/><circle class="dot" r="5"/></g>`;
+      + `<path class="area" d="${line}L${R} ${B}L${L} ${B}Z"/><path class="curve" pathLength="1" d="${line}"/><circle class="pulse" cx="${R}" cy="${y(h.points[n - 1].cents)}" r="5"/><circle class="dot" cx="${R}" cy="${y(h.points[n - 1].cents)}" r="5"/><g hidden><line class="cross" y1="${T}" y2="${B}"/><circle class="dot" r="5"/></g>`;
     svg.setAttribute('aria-label', `Total nos últimos ${n} dias: de ${euro(h.points[0].cents)} para ${euro(h.points[n - 1].cents)}. Usa as setas para ver cada dia.`);
     plot = { h, x, y, L, R, n, W, i: n - 1 };
     $('tip').hidden = true;
@@ -315,6 +406,7 @@
     fresh = id || newId();
     const err = commit([{ id: fresh, doc }], id ? 'Movimento alterado' : { add: `Adicionaste ${euro(cents)}`, spend: `Gastaste ${euro(cents)}`, shift: `Moveste ${euro(cents)}` }[mode]);
     if (err) { fresh = null; return fail(err, $('mcents')); }
+    burstFrom($('mok'), mode === 'spend' ? 5 : 14);
     close($('mdlg'));
   });
   $('mdel').onclick = () => {
@@ -492,7 +584,7 @@
     if (err) toast('A cópia não bate certo. ' + err);
   };
 
-  const repaint = () => requestAnimationFrame(Water.repaint);
+  const repaint = () => requestAnimationFrame(() => { Water.repaint(); showMode(); });
   new MutationObserver(repaint).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', repaint);
 
