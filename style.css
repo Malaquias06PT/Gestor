@@ -76,7 +76,7 @@ canvas { border: 0 solid light-dark(#7f87c4, #7fe9ff); outline: 0 solid var(--go
 .mode[aria-pressed=true] .bite { transform: translate(-9px, 9px) }
 .mode[aria-pressed=true] .rays { transform: rotate(90deg) scale(.3); opacity: 0 }
 .bar { flex-wrap: wrap }
-.bar .gold { flex: none; min-height: 44px; padding-inline: 14px; font-size: 15px }
+.bar .gold, .bar .clear { flex: none; min-height: 44px; padding-inline: 14px; font-size: 15px }
 .status, .status:disabled { background: none; opacity: 1; font-weight: 400; font-size: 14px; line-height: 1.3; min-height: 0; padding: 0; text-align: start }
 .status:enabled { min-height: 44px }
 .status:enabled { text-decoration: underline; font-weight: 700 }
@@ -140,6 +140,7 @@ dd { font-size: 26px; font-weight: 700; line-height: 1.2; letter-spacing: -.02em
 .late small { color: var(--bad) }
 .note, .hint { color: var(--soft); max-width: 60ch }
 .hint { font-size: 15px }
+#atext { white-space: pre-line; overflow-wrap: anywhere }
 .kinds label { flex: 1; min-height: 44px; border-radius: 14px; place-content: center; text-align: center; cursor: pointer }
 .kinds input { position: absolute; opacity: 0; width: 1px; min-height: 0; height: 1px }
 .kinds label:has(:checked) { background: var(--ink); color: var(--bg) }
@@ -233,7 +234,7 @@ section { animation: rise linear both; animation-timeline: view(); animation-ran
   .find { grid-template-columns: 1fr 1fr }
   .nopots { grid-template-columns: 1fr; gap: 12px; text-align: center }
   .nopots canvas { height: 200px } .nopots .chips { justify-content: center }
-  .bar .gold { order: 3 }
+  .bar .gold, .bar .clear { order: 3 }
   .acts .gold { flex: 1 0 100% } .acts .clear { flex: 1 }
   dialog { margin: auto 0 0; width: 100%; max-width: 100%; border-radius: 28px 28px 0 0 }
 }

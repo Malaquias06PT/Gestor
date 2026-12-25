@@ -633,9 +633,57 @@
   }
   function onStatus(kind, text) { $('status').textContent = kind === 'retry' ? text + '. Tentar de novo' : text; $('status').disabled = kind !== 'retry'; }
 
+  /* ---------- Conta ---------- */
+
+  // Pergunta com duas respostas. Fechar a janela conta como a segunda, que tem de ser a que não estraga nada.
+  function ask(title, text, yes, no) {
+    return new Promise(done => {
+      const d = $('adlg');
+      let answer = false;
+      $('atitle').textContent = title; $('atext').textContent = text; $('ayes').textContent = yes; $('ano').textContent = no;
+      $('ano').onclick = () => d.close();
+      $('aform').onsubmit = e => { e.preventDefault(); answer = true; d.close(); };
+      d.addEventListener('close', () => done(answer), { once: true });
+      d.showModal();
+    });
+  }
+  const account = {
+    askJoin: n => ask('Juntar os dados deste browser?', `A tua conta já tem dados, e neste browser há mais ${n === 1 ? '1 registo' : n + ' registos'} que lá não estão.\n\nSe não juntares, ficam só neste browser e voltas a vê-los quando saíres da conta.`, 'Juntar à conta', 'Não juntar'),
+    onMoved: () => toast('O que tinhas neste browser já está na tua conta'),
+  };
+  function showAccount() {
+    const b = $('account');
+    b.hidden = !Cloud.on;
+    if (b.hidden) return;
+    if (store?.signOut) {
+      b.textContent = 'Conta';
+      b.onclick = async () => {
+        if (await ask('A tua conta', `Entraste como ${store.email}.\n\nOs teus dados estão online. Para os veres noutro aparelho, abre lá este site e entra com a mesma conta.`, 'Sair da conta', 'Fechar')) leave();
+      };
+      return;
+    }
+    // Carregar já evita que o browser bloqueie a janela da Google ao clicar.
+    Cloud.load().catch(() => {});
+    b.onclick = async () => {
+      b.disabled = true;
+      try { await Cloud.signIn(); }
+      catch (e) {
+        if (!/popup-closed|cancelled-popup/.test(e?.code)) toast(/popup-blocked/.test(e?.code) ? 'O browser bloqueou a janela da Google. Permite janelas pop-up neste site.' : 'Não deu para entrar. Vê se tens internet e tenta de novo.');
+      }
+      b.disabled = false;
+    };
+  }
+  async function leave() {
+    onStatus('busy', 'A sair');
+    if (await store.signOut()) return;
+    if (!await ask('Sair sem guardar?', 'Há mudanças que ainda não chegaram à tua conta porque estás sem internet. Se saíres agora, perdem-se.', 'Sair e perder', 'Ficar')) return onStatus('ok', 'Sem internet. Segue para a conta quando voltar');
+    store.signOut(true);
+  }
+
   render();
-  openStore(onData, onStatus).then(s => {
+  openStore(onData, onStatus, account).then(s => {
     store = s;
+    showAccount();
     if (ready) start();
   });
 }

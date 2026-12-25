@@ -1,5 +1,5 @@
 // Onde ficam os dados. No Claude, na base de dados privada de quem abre a página;
-// fora dele, no próprio navegador. Quem usa isto só vê { write } e recebe os registos em onData(registos, certos).
+// no site, na conta Google de quem entrar (cloud.js), ou então no próprio navegador. Quem usa isto só vê { write } e recebe os registos em onData(registos, certos).
 // 'certos' é falso enquanto só há uma cópia antiga, ainda não confirmada.
 (function () {
   const KEY = 'gestor.v1';
@@ -68,7 +68,12 @@
     };
   }
 
-  self.openStore = async function (onData, onStatus) {
+  self.openStore = async function (onData, onStatus, account) {
+    if (self.Cloud?.on && Cloud.wasIn) {
+      onStatus('busy', 'A abrir a tua conta');
+      try { const s = await Cloud.open(onData, onStatus, account); if (s) return s; }
+      catch { onStatus('bad', 'Sem ligação à tua conta. Recarrega a página'); return null; }
+    }
     if (!self.claude?.use) return local(onData, onStatus, 'Guardado neste navegador');
     onStatus('busy', 'A abrir');
     const [db, user] = await Promise.all([claude.use('db'), claude.use('user')]).catch(() => []);

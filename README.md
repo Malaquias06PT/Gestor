@@ -30,7 +30,8 @@ Os valores nas imagens são de exemplo.
 
 Em **Code**, escolhe **Download ZIP**, extrai a pasta e abre o `index.html` no navegador. Não precisa de instalação nem de servidor.
 
-- Os dados ficam só no navegador onde abres o painel, e não vão para o GitHub nem para mais ninguém. Usa **Guardar cópia** e **Repor cópia** para os levar para outro aparelho.
+- Sem entrar na conta, os dados ficam só no navegador onde abres o painel. Usa **Guardar cópia** e **Repor cópia** para os levar para outro lado.
+- Com **Entrar com Google**, ficam online e aparecem em todos os aparelhos onde entrares. Só tu os podes ver.
 - Não está ligado a nenhum banco.
 
 ## Código
@@ -39,6 +40,9 @@ Em **Code**, escolhe **Download ZIP**, extrai a pasta e abre o `index.html` no n
 | --- | --- |
 | `core.js` | Regras do dinheiro: saldos, validação, histórico |
 | `store.js` | Onde os dados são guardados |
+| `cloud.js` | Conta Google e dados online (Firebase) |
+| `config.js` | Que projeto Firebase usar. Com `null`, não há login |
+| `firestore.rules` | Regras que só deixam cada pessoa ver os seus dados |
 | `water.js` | Simulação da água e das moedas |
 | `icone.svg` | Ícone do site |
 | `app.js` | Ecrã e interação |
