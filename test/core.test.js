@@ -45,3 +45,37 @@ test('limpa registos estragados', () => {
   assert.equal(C.clean({ kind: 'pot', name: '  ' }), null);
   assert.deepEqual(C.clean({ kind: 'pot', name: ' X ', goal: -1, color: 99, extra: 1 }), { kind: 'pot', name: 'X', goal: 0, color: 0, at: 0 });
 });
+
+const plan = (name, from, to, cents, next, day) => ({ kind: 'plan', name, from, to, cents, next, day: day || Number(next.slice(8)), at: 1 });
+
+test('o dia 31 encolhe nos meses curtos e depois volta', () => {
+  assert.equal(C.nextMonth('2026-01-31', 31), '2026-02-28');
+  assert.equal(C.nextMonth('2026-02-28', 31), '2026-03-31');
+  assert.equal(C.nextMonth('2026-12-15', 15), '2027-01-15');
+});
+
+test('regista os meses em atraso, as entradas primeiro, e só uma vez', () => {
+  const docs = new Map([['s', plan('Ordenado', 'ext', 'main', 1000, '2026-01-01')], ['r', plan('Renda', 'main', 'ext', 600, '2026-01-01')]]);
+  const d = C.due(docs, '2026-03-10'), after = C.apply(docs, d.ops).docs;
+  assert.equal(d.count, 6);
+  assert.equal(C.total(after), 1200);
+  assert.equal(after.get('r').next, '2026-04-01');
+  assert.equal(C.due(after, '2026-03-10').count, 0);
+  // apagar um movimento registado não o faz voltar
+  assert.equal(C.due(C.apply(after, [{ id: 'r-r-2026-02', doc: null }]).docs, '2026-03-10').count, 0);
+});
+
+test('sem dinheiro, o valor mensal espera sem avançar nem travar os outros', () => {
+  const docs = new Map([['r', plan('Renda', 'main', 'ext', 600, '2026-01-01')], ['g', plan('Ginásio', 'main', 'ext', 30, '2026-01-02')], ['a', move('ext', 'main', 100, '2026-01-01')]]);
+  const d = C.due(docs, '2026-01-05');
+  assert.deepEqual([...d.blocked], ['r']);
+  assert.equal(d.count, 1);
+  assert.deepEqual(C.monthly(docs), { entered: 0, left: 630, saved: 0 });
+});
+
+test('outro aparelho que já registou o mês não o regista a dobrar', () => {
+  const docs = new Map([['s', plan('Ordenado', 'ext', 'main', 1000, '2026-01-01')], ['r-s-2026-01', move('ext', 'main', 900)]]);
+  const d = C.due(docs, '2026-01-05');
+  assert.equal(d.count, 0);
+  assert.equal(C.apply(docs, d.ops).docs.get('r-s-2026-01').cents, 900);
+});

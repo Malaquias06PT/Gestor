@@ -1,5 +1,6 @@
 // Onde ficam os dados. No Claude, na base de dados privada de quem abre a página;
-// fora dele, no próprio navegador. Quem usa isto só vê { write } e recebe os registos em onData.
+// fora dele, no próprio navegador. Quem usa isto só vê { write } e recebe os registos em onData(registos, certos).
+// 'certos' é falso enquanto só há uma cópia antiga, ainda não confirmada.
 (function () {
   const KEY = 'gestor.v1';
 
@@ -8,8 +9,8 @@
       try { return new Map(Object.entries(JSON.parse(localStorage.getItem(KEY) || '{}'))); }
       catch { return new Map(); }
     };
-    addEventListener('storage', e => { if (e.key === KEY) onData(read()); });
-    onData(read());
+    addEventListener('storage', e => { if (e.key === KEY) onData(read(), true); });
+    onData(read(), true);
     onStatus('ok', label);
     return {
       write(ops) {
@@ -23,18 +24,19 @@
   }
 
   function remote(list, onData, onStatus) {
-    let server = new Map(), busy = false;
+    let server = new Map(), busy = false, sure = false;
     const pending = new Map(); // o que ainda não chegou à base de dados
     const show = () => {
       const docs = new Map(server);
       for (const [id, doc] of pending) doc ? docs.set(id, doc) : docs.delete(id);
-      onData(docs);
+      onData(docs, sure);
     };
     const slow = setTimeout(() => onStatus('bad', 'Sem ligação aos teus dados'), 10000);
     list.onSnapshot(snap => {
       server = new Map(snap.docs.map(d => [d.id, d.data()]));
       if (snap.metadata.fromCache && !server.size) return; // ainda não é resposta
-      if (!snap.metadata.fromCache) { clearTimeout(slow); if (!pending.size) onStatus('ok', 'Guardado na tua conta'); }
+      sure = !snap.metadata.fromCache;
+      if (sure) { clearTimeout(slow); if (!pending.size) onStatus('ok', 'Guardado na tua conta'); }
       show();
     }, () => { clearTimeout(slow); onStatus('bad', 'Sem ligação. Recarrega a página'); });
 

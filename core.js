@@ -4,6 +4,8 @@
 //   { kind: 'move', from, to, cents, note, date: 'AAAA-MM-DD', at: ms }
 // 'ext' é o mundo lá fora, 'main' é o dinheiro livre, o resto são ids de cofres.
 // Um cofre: { kind: 'pot', name, goal, color, at, gone? }
+// Um valor mensal: { kind: 'plan', name, from, to, cents, day: 1 a 31, next: 'AAAA-MM-DD', at }
+// 'next' é a próxima vez que tem de ser registado; avança um mês de cada vez.
 (function (root, make) {
   if (typeof module === 'object') module.exports = make();
   else root.Core = make();
@@ -43,10 +45,16 @@
       if (d.gone === true) pot.gone = true;
       return pot;
     }
+    const place = p => typeof p === 'string' && p !== '';
+    const flows = () => int(d.cents) && d.cents > 0 && place(d.from) && place(d.to) && d.from !== d.to;
+    const date = s => /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(new Date(s + 'T12:00'));
+    if (d.kind === 'plan') {
+      if (!flows() || !date(d.next) || typeof d.name !== 'string' || !d.name.trim()) return null;
+      const day = Number.isInteger(d.day) && d.day >= 1 && d.day <= 31 ? d.day : Number(d.next.slice(8));
+      return { kind: 'plan', name: d.name.trim().slice(0, 40), from: d.from, to: d.to, cents: d.cents, day, next: d.next, at };
+    }
     if (d.kind === 'move') {
-      const place = p => typeof p === 'string' && p !== '';
-      if (!int(d.cents) || !d.cents || !place(d.from) || !place(d.to) || d.from === d.to) return null;
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date) || isNaN(new Date(d.date + 'T12:00'))) return null;
+      if (!flows() || !date(d.date)) return null;
       return {
         kind: 'move', from: d.from, to: d.to, cents: d.cents,
         note: typeof d.note === 'string' ? d.note.trim().slice(0, 80) : '', date: d.date, at,
@@ -59,6 +67,40 @@
   const pots = docs => entries(docs, 'pot').filter(p => !p.gone).sort((a, b) => a.at - b.at);
   const moves = docs => entries(docs, 'move')
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.at - a.at));
+
+  const plans = docs => entries(docs, 'plan').sort((a, b) => (a.next < b.next ? -1 : a.next > b.next ? 1 : a.at - b.at));
+
+  // O mesmo dia no mês seguinte, ou o último dia se o mês for mais curto.
+  function nextMonth(date, dayOfMonth) {
+    const [y, m] = date.split('-').map(Number);
+    return day(new Date(y, m, Math.min(dayOfMonth, new Date(y, m + 1, 0).getDate())));
+  }
+
+  // Quanto entra, sai e vai para cofres por mês.
+  function monthly(docs) {
+    const s = { entered: 0, left: 0, saved: 0 };
+    for (const p of plans(docs)) s[p.from === EXT ? 'entered' : p.to === EXT ? 'left' : 'saved'] += p.cents;
+    return s;
+  }
+
+  // Os valores mensais que já deviam estar registados até hoje, por ordem de data e com as
+  // entradas primeiro. O que não tem dinheiro que chegue fica em 'blocked' e não avança.
+  // O id de cada movimento depende só do valor e do mês: dois aparelhos nunca registam a dobrar.
+  function due(docs, today) {
+    const ops = [], blocked = new Set();
+    let count = 0;
+    for (;;) {
+      const p = plans(docs).filter(p => p.next <= today && !blocked.has(p.id))
+        .sort((a, b) => (a.next < b.next ? -1 : a.next > b.next ? 1 : (b.from === EXT) - (a.from === EXT)))[0];
+      if (!p) return { ops, blocked, count };
+      const { id, ...plan } = p, moveId = `r-${id}-${p.next.slice(0, 7)}`, step = [];
+      if (!docs.has(moveId)) step.push({ id: moveId, doc: { kind: 'move', from: p.from, to: p.to, cents: p.cents, note: p.name, date: p.next, at: p.at } });
+      step.push({ id, doc: { ...plan, next: nextMonth(p.next, p.day) } });
+      const r = apply(docs, step);
+      if (step.length > 1 && problem(r.docs)) { blocked.add(id); continue; }
+      docs = r.docs; ops.push(...step); count += step.length - 1;
+    }
+  }
 
   function balances(docs) {
     const b = new Map([[MAIN, 0]]);
@@ -104,5 +146,5 @@
     return { entered, left, points: days.map(date => ({ date, cents: sum += change.get(date) || 0 })) };
   }
 
-  return { EXT, MAIN, COLORS, parseMoney, day, clean, pots, moves, balances, total, problem, apply, history };
+  return { EXT, MAIN, COLORS, parseMoney, day, clean, pots, moves, plans, nextMonth, monthly, due, balances, total, problem, apply, history };
 });

@@ -13,6 +13,7 @@
   let docs = new Map(), store = null, ready = false;
   let fresh = null;      // movimento acabado de criar, para o destacar na lista
   let shown = 40;
+  let blocked = new Set(); // valores mensais à espera de dinheiro
   let range = Number(remember('range')) || 30;
   const jars = new Map(); // id do cofre -> os seus elementos e o seu tanque
   const sea = new Water.Tank($('sea'), 'sea');
@@ -102,6 +103,7 @@
     $('pots').hidden = !pots.length;
     $('nopots').hidden = !ready || !!pots.length;
 
+    renderPlans();
     renderFilter(pots);
     renderMoves();
     renderChart();
@@ -153,6 +155,39 @@
     $('more').hidden = list.length <= shown;
     $('nomoves').hidden = !ready || !!list.length;
     $('nomoves').textContent = every.length ? 'Nenhum movimento corresponde à procura.' : 'Ainda não há movimentos. O que adicionares ou gastares aparece aqui.';
+  }
+
+  function renderPlans() {
+    const plans = Core.plans(docs), s = Core.monthly(docs), today = Core.day(new Date());
+    $('msum').hidden = !plans.length;
+    $('noplans').hidden = !ready || !!plans.length;
+    $('min').textContent = euro(s.entered); $('mout').textContent = euro(s.left);
+    $('msave').textContent = euro(s.saved); $('mrest').textContent = euro(s.entered - s.left - s.saved);
+    $('plans').replaceChildren(...plans.map(p => {
+      const late = blocked.has(p.id) && p.next <= today, li = el('li', late ? 'late' : ''), b = el('button');
+      b.type = 'button';
+      b.append(el('b', '', p.name), el('small', '', late ? `Falta registar o de ${longDate(p.next)}: não há dinheiro que chegue` : `Dia ${p.day}, próximo a ${longDate(p.next)}, ${movePath(p)}`),
+        el('strong', '', (p.from === EXT ? '+' : p.to === EXT ? '−' : '') + euro(p.cents)));
+      b.onclick = () => openPlan(p.id);
+      li.append(b);
+      if (late) {
+        const go = el('button', '', 'Registar agora');
+        go.type = 'button';
+        go.onclick = () => { if (!postDue()) toast(`Ainda não há dinheiro que chegue para “${p.name}”.`); };
+        li.append(go);
+      }
+      return li;
+    }));
+  }
+
+  // Regista os valores mensais que já chegaram ao seu dia. Devolve quantos registou.
+  function postDue() {
+    if (!store) return 0;
+    const d = Core.due(docs, Core.day(new Date()));
+    blocked = d.blocked;
+    if (d.ops.length && !commit(d.ops) && d.count) toast(d.count === 1 ? 'Registei 1 valor mensal' : `Registei ${d.count} valores mensais`);
+    else renderPlans();
+    return d.count;
   }
 
   /* ---------- Gráfico ---------- */
@@ -210,7 +245,7 @@
 
   /* ---------- Janela de movimento ---------- */
 
-  let editing = null; // { type: 'move', mode, id? } ou { type: 'pot', id? }
+  let editing = null; // { type: 'move', mode, id? }, { type: 'pot', id? } ou { type: 'plan', id? }
   let dateTouched = false;
 
   function openMove(o) {
@@ -309,14 +344,76 @@
     const id = editing.id, pot = docs.get(id), have = Core.balances(docs).get(id) || 0, ops = [];
     if (have) ops.push({ id: newId(), doc: { kind: 'move', from: id, to: MAIN, cents: have, note: 'Cofre apagado', date: Core.day(new Date()), at: Date.now() } });
     ops.push({ id, doc: { ...pot, gone: true } });
+    for (const p of Core.plans(docs)) if (p.from === id || p.to === id) ops.push({ id: p.id, doc: null });
     const err = commit(ops, have ? `Cofre apagado. ${euro(have)} voltaram ao dinheiro livre` : 'Cofre apagado');
     if (err) $('perr').textContent = err; else close($('pdlg'));
+  };
+
+  /* ---------- Janela de valor mensal ---------- */
+
+  const planMode = () => $('rform').elements.mode.value;
+  function openPlan(id) {
+    const p = id && docs.get(id), pots = Core.pots(docs);
+    if (id && !p) return;
+    editing = { type: 'plan', id };
+    const places = [[MAIN, 'Dinheiro livre'], ...pots.map(q => [q.id, q.name])];
+    fillSelect($('rfrom'), places, p && p.from !== EXT ? p.from : MAIN);
+    fillSelect($('rto'), places, p && p.to !== EXT ? p.to : MAIN);
+    for (const r of $('rform').elements.mode) {
+      r.checked = r.value === (!p || p.from === EXT ? 'add' : p.to === EXT ? 'spend' : 'shift');
+      r.disabled = r.value === 'shift' && !pots.length;
+    }
+    $('rtitle').textContent = p ? 'Editar valor mensal' : 'Criar valor mensal';
+    $('rok').textContent = p ? 'Guardar' : 'Criar';
+    $('rcents').value = p ? typed(p.cents) : '';
+    $('rname').value = p ? p.name : '';
+    $('rdate').value = p ? p.next : Core.day(new Date());
+    $('rdlabel').textContent = p ? 'Próxima vez' : 'Primeira vez';
+    $('rdel').hidden = !p; $('rerr').textContent = '';
+    planFields();
+    $('rdlg').showModal();
+    $('rcents').focus();
+  }
+  function planFields() {
+    const mode = planMode(), date = $('rdate').value;
+    $('lrfrom').hidden = mode === 'add'; $('lrto').hidden = mode === 'spend';
+    $('rname').placeholder = { add: 'Ordenado', spend: 'Renda, telemóvel, ginásio', shift: 'Poupança' }[mode];
+    $('rhint').textContent = date ? `Repete-se todos os meses no dia ${planDay(date)}.` : '';
+  }
+  // Mantém o dia 31 de um valor que em fevereiro calhou a 28, se a data não foi mexida.
+  function planDay(date) { const p = docs.get(editing?.id); return p && p.next === date ? p.day : Number(date.slice(8)); }
+  $('rform').addEventListener('change', e => {
+    if (e.target.name === 'mode' && planMode() === 'shift' && $('rfrom').value === $('rto').value) { $('rfrom').value = MAIN; $('rto').value = Core.pots(docs)[0].id; }
+    planFields();
+  });
+  $('rform').addEventListener('submit', e => {
+    e.preventDefault();
+    if (!editing) return;
+    const id = editing.id || newId(), prev = docs.get(id), mode = planMode(), today = Core.day(new Date()), next = $('rdate').value;
+    const fail = (t, f) => { $('rerr').textContent = t; f.focus(); };
+    const cents = Core.parseMoney($('rcents').value), from = mode === 'add' ? EXT : $('rfrom').value, to = mode === 'spend' ? EXT : $('rto').value;
+    if (!cents) return fail('Escreve um valor maior do que zero, por exemplo 25,50.', $('rcents'));
+    if (!$('rname').value.trim()) return fail('Dá um nome a este valor.', $('rname'));
+    if (from === to) return fail('Escolhe dois sítios diferentes.', $('rto'));
+    if (!next) return fail('Escolhe uma data.', $('rdate'));
+    if (next < today && next !== prev?.next) return fail('Escolhe hoje ou uma data futura.', $('rdate'));
+    const doc = Core.clean({ kind: 'plan', name: $('rname').value, from, to, cents, day: planDay(next), next, at: prev ? prev.at : Date.now() });
+    if (!doc) return fail('Escolhe uma data válida.', $('rdate'));
+    const plan = [{ id, doc }], d = Core.due(Core.apply(docs, plan).docs, today);
+    blocked = d.blocked;
+    const err = commit([...plan, ...d.ops], (prev ? 'Valor mensal alterado' : 'Valor mensal criado') + (d.count ? ' e registado' : ''));
+    if (err) return fail(err, $('rcents'));
+    close($('rdlg'));
+  });
+  $('rdel').onclick = () => {
+    commit([{ id: editing.id, doc: null }], 'Valor mensal apagado. O que já foi registado fica');
+    close($('rdlg'));
   };
 
   /* ---------- Botões ---------- */
 
   function close(d) { d.close(); }
-  for (const d of [$('mdlg'), $('pdlg')]) {
+  for (const d of [$('mdlg'), $('pdlg'), $('rdlg')]) {
     d.addEventListener('close', () => { editing = null; });
     d.addEventListener('pointerdown', e => { if (e.target === d) close(d); });
     d.querySelector('[data-close]').onclick = () => close(d);
@@ -325,6 +422,7 @@
   $('spend').onclick = () => openMove({ mode: 'spend' });
   $('shift').onclick = () => Core.pots(docs).length ? openMove({ mode: 'shift' }) : openPot();
   $('newpot').onclick = () => openPot();
+  $('newplan').onclick = () => openPlan();
   $('ideas').append(...['Férias', 'Emergência', 'Carro', 'Casa', 'Prendas'].map(n => { const b = el('button', '', n); b.type = 'button'; b.onclick = () => ready && openPot(null, n); return b; }));
   $('range').onclick = e => { const n = Number(e.target.dataset.n); if (n) { range = n; remember('range', n); renderChart(); } };
   $('search').oninput = $('only').onchange = () => { shown = 40; renderMoves(); };
@@ -365,39 +463,51 @@
   /* ---------- Arranque ---------- */
 
   // Se a página for atualizada com uma janela aberta, volta a abri-la com o que estava escrito.
-  const FIELDS = { move: ['mcents', 'mfrom', 'mto', 'mnote', 'mdate'], pot: ['pname', 'pgoal'] };
+  const FIELDS = { move: ['mcents', 'mfrom', 'mto', 'mnote', 'mdate'], pot: ['pname', 'pgoal'], plan: ['rcents', 'rname', 'rfrom', 'rto', 'rdate'] };
   let restore = null;
-  self.claude?.hot?.snapshot?.(() => editing ? { editing, dateTouched, color: $('pform').elements.color.value, v: FIELDS[editing.type].map(i => $(i).value) } : {});
+  self.claude?.hot?.snapshot?.(() => editing ? { editing, dateTouched, color: $('pform').elements.color.value, planMode: planMode(), v: FIELDS[editing.type].map(i => $(i).value) } : {});
   self.claude?.hot?.ready?.(d => { restore = d?.editing ? d : null; if (ready) reopen(); });
   function reopen() {
     const d = restore;
     restore = null;
     if (!d || editing) return;
-    if (d.editing.type === 'move') openMove(d.editing); else openPot(d.editing.id);
+    if (d.editing.type === 'move') openMove(d.editing); else if (d.editing.type === 'plan') openPlan(d.editing.id); else openPot(d.editing.id);
     if (!editing) return;
     FIELDS[d.editing.type].forEach((i, k) => { $(i).value = d.v[k]; });
     if (d.editing.type === 'pot') $('color' + d.color).checked = true;
+    if (d.editing.type === 'plan') { $('rform').elements.mode.value = d.planMode; planFields(); }
     dateTouched = d.dateTouched;
   }
 
-  function onData(raw) {
+  const enable = () => { for (const i of ['add', 'spend', 'shift', 'newpot', 'newplan', 'load']) $(i).disabled = !store; };
+  let sure = false;
+  function start() {
+    enable();
+    if (!store) return;
+    if (sure) postDue();
+    reopen();
+  }
+  // Uma página deixada aberta de um dia para o outro também regista o que chegou.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && ready && sure && !editing) postDue(); });
+
+  function onData(raw, certain) {
+    const first = certain && !sure;
+    sure = certain;
     const next = new Map();
     for (const [id, d] of raw) { const c = Core.clean(d); if (c) next.set(id, c); }
     // O eco do que acabámos de gravar não traz nada de novo: redesenhar cortava a animação.
     const same = ready && next.size === docs.size && [...next].every(([id, d]) => JSON.stringify(d) === JSON.stringify(Core.clean(docs.get(id))));
-    if (same) return;
+    if (same) { if (first) start(); return; }
+    const opening = !ready;
     docs = next; ready = true;
     render();
-    queueMicrotask(() => {
-      for (const i of ['add', 'spend', 'shift', 'newpot', 'load']) $(i).disabled = !store;
-      if (store) reopen();
-    });
+    if (opening || first) start();
   }
   function onStatus(kind, text) { $('status').textContent = kind === 'retry' ? text + '. Tentar de novo' : text; $('status').disabled = kind !== 'retry'; }
 
   render();
   openStore(onData, onStatus).then(s => {
     store = s;
-    if (ready) { for (const i of ['add', 'spend', 'shift', 'newpot', 'load']) $(i).disabled = false; reopen(); }
+    if (ready) start();
   });
 }

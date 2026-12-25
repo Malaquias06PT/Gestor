@@ -84,6 +84,17 @@ dd { font-size: 26px; font-weight: 700; line-height: 1.2; letter-spacing: -.02em
 .tip { position: absolute; top: 0; left: 0; pointer-events: none; background: var(--ink); color: var(--bg); padding: 6px 12px; border-radius: 12px; font-size: 14px; white-space: nowrap; transition: transform .12s linear }
 .tip b, .tip span { display: block }
 
+.msum { grid-template-columns: repeat(4, auto); justify-content: space-between; margin-bottom: 16px }
+.moves li.late { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding-bottom: 8px }
+.moves li.late > button:last-child { width: auto; background: var(--fill); display: block; margin-inline-start: 8px }
+.late small { color: var(--bad) }
+.note, .hint { color: var(--soft); max-width: 60ch }
+.hint { font-size: 15px }
+.kinds label { flex: 1; min-height: 44px; border-radius: 14px; place-content: center; text-align: center; cursor: pointer }
+.kinds input { position: absolute; opacity: 0; width: 1px; min-height: 0; height: 1px }
+.kinds label:has(:checked) { background: var(--ink); color: var(--bg) }
+.kinds label:has(:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px }
+.kinds label:has(:disabled) { opacity: .5; cursor: default }
 .find { display: grid; grid-template-columns: 1fr minmax(130px, 240px); gap: 10px; margin-bottom: 8px }
 .moves { list-style: none }
 .moves li { border-bottom: 1px solid var(--line) }
@@ -135,6 +146,7 @@ legend { margin-bottom: 6px }
   .evo { grid-template-columns: 1fr; gap: 20px }
   dl { grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 12px }
   dd { font-size: clamp(16px, 4.8vw, 24px) }
+  .msum { grid-template-columns: 1fr 1fr }
   .plot svg { height: 230px }
 }
 @media (max-width: 520px) {

@@ -2,13 +2,19 @@
 
 Painel para gerir dinheiro. Adicionas o que tens, crias um cofre para cada coisa que queres e vês os frascos a encher.
 
-### [Abrir o painel](https://claude.ai/artifact/XTyuqKsgtqS5Ya7nqcptQv)
+### [Abrir o painel](https://malaquias06pt.github.io/Gestor/)
 
 ![O painel no computador, com o total e quatro cofres](imagens/computador.png)
 
 ## Meter dinheiro num cofre
 
 ![Moedas a cair no cofre das férias e a água a subir](imagens/moedas.gif)
+
+## Valores que se repetem todos os meses
+
+![Ordenado, renda e poupança registados sozinhos todos os meses](imagens/mensal.png)
+
+No dia certo, o painel regista o valor quando o abres. Se não houver dinheiro que chegue, avisa e espera.
 
 ## Evolução
 
@@ -24,8 +30,7 @@ Os valores nas imagens são de exemplo.
 
 Em **Code**, escolhe **Download ZIP**, extrai a pasta e abre o `index.html` no navegador. Não precisa de instalação nem de servidor.
 
-- Aberto assim, os dados ficam só nesse navegador. Usa **Guardar cópia** e **Repor cópia** para os levar para outro sítio.
-- Aberto pelo link do painel, os dados ficam na conta Claude de quem o abre.
+- Os dados ficam só no navegador onde abres o painel, e não vão para o GitHub nem para mais ninguém. Usa **Guardar cópia** e **Repor cópia** para os levar para outro aparelho.
 - Não está ligado a nenhum banco.
 
 ## Código

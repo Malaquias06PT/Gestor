@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Gestor financeiro</title>
-<meta name="claude:search" content="Painel de finanças pessoais em português. Adicionas dinheiro, crias cofres com objetivos e moves dinheiro entre eles; cada cofre é um frasco de vidro que se enche de líquido animado. Mostra o total, a evolução e a lista de movimentos. Também conhecido como gestor de dinheiro, mealheiro, poupanças ou orçamento por envelopes.">
+<meta name="claude:search" content="Painel de finanças pessoais em português. Adicionas dinheiro, crias valores que se repetem todos os meses, crias cofres com objetivos e moves dinheiro entre eles; cada cofre é um frasco de vidro que se enche de líquido animado. Mostra o total, a evolução e a lista de movimentos. Também conhecido como gestor de dinheiro, mealheiro, poupanças ou orçamento por envelopes.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap">
@@ -42,6 +42,13 @@
         <div id="ideas" class="chips"></div>
       </div>
     </div>
+  </section>
+
+  <section>
+    <div class="head"><h2>Todos os meses</h2><button id="newplan" type="button" disabled>Criar valor mensal</button></div>
+    <dl id="msum" class="msum"><div><dt>Entra</dt><dd id="min"></dd></div><div><dt>Sai</dt><dd id="mout"></dd></div><div><dt>Vai para cofres</dt><dd id="msave"></dd></div><div><dt>Sobra</dt><dd id="mrest"></dd></div></dl>
+    <ul id="plans" class="moves"></ul>
+    <p id="noplans" class="note" hidden>Cria aqui o que se repete, como o ordenado, a renda ou uma poupança. No dia certo, o painel regista o valor por ti.</p>
   </section>
 
   <section>
@@ -102,6 +109,25 @@
     <fieldset><legend>Cor do líquido</legend><div id="pcolors" class="colors"></div></fieldset>
     <p id="perr" class="err" role="alert"></p>
     <div class="end"><button id="pdel" class="danger" type="button">Apagar</button><button type="button" data-close>Cancelar</button><button id="pok" class="gold" type="submit"></button></div>
+  </form>
+</dialog>
+
+<dialog id="rdlg" aria-labelledby="rtitle">
+  <form id="rform" method="dialog" novalidate>
+    <h2 id="rtitle"></h2>
+    <div class="seg kinds" role="radiogroup" aria-label="Tipo">
+      <label><input type="radio" name="mode" value="add">Entra</label><label><input type="radio" name="mode" value="spend">Sai</label><label><input type="radio" name="mode" value="shift">Para um cofre</label>
+    </div>
+    <label class="money"><span class="sr">Valor por mês em euros</span><input id="rcents" inputmode="decimal" autocomplete="off" placeholder="0,00" maxlength="16"><span aria-hidden="true">€</span></label>
+    <label>Nome<input id="rname" maxlength="40" autocomplete="off"></label>
+    <div class="two">
+      <label id="lrfrom">De onde sai<select id="rfrom"></select></label>
+      <label id="lrto">Para onde vai<select id="rto"></select></label>
+    </div>
+    <label><span id="rdlabel"></span><input id="rdate" type="date"></label>
+    <p id="rhint" class="hint"></p>
+    <p id="rerr" class="err" role="alert"></p>
+    <div class="end"><button id="rdel" class="danger" type="button">Apagar</button><button type="button" data-close>Cancelar</button><button id="rok" class="gold" type="submit"></button></div>
   </form>
 </dialog>
 
