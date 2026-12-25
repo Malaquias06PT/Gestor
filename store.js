@@ -1,5 +1,5 @@
 // Onde ficam os dados. No Claude, na base de dados privada de quem abre a página;
-// no site, na conta Google de quem entrar (cloud.js), ou então no próprio navegador. Quem usa isto só vê { write } e recebe os registos em onData(registos, certos).
+// no site, na conta de quem entrar (cloud.js), ou então no próprio navegador. Quem usa isto só vê { write } e recebe os registos em onData(registos, certos).
 // 'certos' é falso enquanto só há uma cópia antiga, ainda não confirmada.
 (function () {
   const KEY = 'gestor.v1';

@@ -1,4 +1,4 @@
-// Conta com login da Google e dados online (Firebase). Só é usado se config.js o ligar.
+// Conta com e-mail e palavra-passe e dados online (Firebase). Só é usado se config.js o ligar.
 // Cada pessoa tem os seus registos em users/<id>/items, e as regras não deixam mais ninguém lá chegar.
 (function () {
   const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/firebase-';
@@ -17,11 +17,30 @@
     })().catch(e => { loading = null; throw e; });
   }
 
-  async function signIn() {
-    const { auth, who } = await load();
-    await auth.signInWithPopup(who, new auth.GoogleAuthProvider());
+  // Devolve o que correu mal, ou nada se entrou (e a página recarrega já com a conta).
+  const WHY = {
+    'auth/invalid-credential': 'O e-mail ou a palavra-passe não estão certos.',
+    'auth/wrong-password': 'O e-mail ou a palavra-passe não estão certos.',
+    'auth/user-not-found': 'O e-mail ou a palavra-passe não estão certos.',
+    'auth/email-already-in-use': 'Já há uma conta com esse e-mail. Escolhe Entrar.',
+    'auth/weak-password': 'Essa palavra-passe é fácil de adivinhar. Escolhe outra mais longa.',
+    'auth/password-does-not-meet-requirements': 'Essa palavra-passe é fácil de adivinhar. Escolhe outra mais longa.',
+    'auth/invalid-email': 'Esse e-mail não parece certo.',
+    'auth/user-disabled': 'Esta conta foi desativada.',
+    'auth/too-many-requests': 'Foram muitas tentativas. Espera uns minutos e tenta de novo.',
+  };
+  const why = e => WHY[e?.code] || 'Não deu. Vê se tens internet e tenta de novo.';
+  async function signIn(email, password, create) {
+    try {
+      const { auth, who } = await load();
+      await (create ? auth.createUserWithEmailAndPassword : auth.signInWithEmailAndPassword)(who, email, password);
+    } catch (e) { return why(e); }
     put(FLAG, '1');
     location.reload();
+  }
+  async function forgot(email) {
+    try { const { auth, who } = await load(); await auth.sendPasswordResetEmail(who, email); }
+    catch (e) { if (e?.code !== 'auth/user-not-found') return why(e); } // não revela quem tem conta
   }
 
   // O que está guardado neste navegador e ainda não está na conta.
@@ -100,7 +119,7 @@
     });
 
     return {
-      write, retry() {}, email: user.email || user.displayName || 'a tua conta',
+      write, retry() {}, email: user.email,
       // Limpa também a cópia que fica neste aparelho, para quem o usar a seguir não a ver.
       async signOut(force) {
         const sent = await Promise.race([fire.waitForPendingWrites(db).then(() => true), new Promise(r => setTimeout(r, 4000, false))]);
@@ -116,5 +135,5 @@
     };
   }
 
-  self.Cloud = { get on() { return !!self.GESTOR_FIREBASE && !self.claude?.use; }, get wasIn() { return get(FLAG) === '1'; }, load, signIn, open };
+  self.Cloud = { get on() { return !!self.GESTOR_FIREBASE && !self.claude?.use; }, get wasIn() { return get(FLAG) === '1'; }, load, signIn, forgot, open };
 })();

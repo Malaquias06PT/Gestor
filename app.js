@@ -541,7 +541,7 @@
   /* ---------- Botões ---------- */
 
   function close(d) { d.close(); }
-  for (const d of [$('mdlg'), $('pdlg'), $('rdlg'), $('ddlg')]) {
+  for (const d of [$('mdlg'), $('pdlg'), $('rdlg'), $('ddlg'), $('ldlg')]) {
     d.addEventListener('close', () => { editing = null; });
     d.addEventListener('pointerdown', e => { if (e.target === d) close(d); });
     d.querySelector('[data-close]').onclick = () => close(d);
@@ -662,17 +662,44 @@
       };
       return;
     }
-    // Carregar já evita que o browser bloqueie a janela da Google ao clicar.
-    Cloud.load().catch(() => {});
-    b.onclick = async () => {
-      b.disabled = true;
-      try { await Cloud.signIn(); }
-      catch (e) {
-        if (!/popup-closed|cancelled-popup/.test(e?.code)) toast(/popup-blocked/.test(e?.code) ? 'O browser bloqueou a janela da Google. Permite janelas pop-up neste site.' : 'Não deu para entrar. Vê se tens internet e tenta de novo.');
-      }
-      b.disabled = false;
+    b.onclick = () => {
+      Cloud.load().catch(() => {}); // adianta o carregamento enquanto a pessoa escreve
+      $('lpass').value = $('lerr').textContent = '';
+      loginMode();
+      $('ldlg').showModal();
     };
   }
+  const creating = () => $('lform').elements.mode.value === 'new';
+  function loginMode() {
+    const c = creating();
+    $('lok').textContent = c ? 'Criar conta' : 'Entrar';
+    $('lpass').autocomplete = c ? 'new-password' : 'current-password';
+    $('lhint').textContent = c ? 'Pelo menos 8 caracteres. Usa um e-mail teu, porque é por lá que recuperas a palavra-passe.' : '';
+    $('lforgot').hidden = c;
+    $('lerr').textContent = '';
+  }
+  for (const r of $('lform').elements.mode) r.onchange = loginMode;
+  const loginBusy = on => { for (const i of ['lok', 'lforgot']) $(i).disabled = on; };
+  const loginMail = () => { const m = $('lmail').value.trim(); return /^\S+@\S+\.\S+$/.test(m) ? m : ''; };
+  $('lform').onsubmit = async e => {
+    e.preventDefault();
+    const mail = loginMail(), pass = $('lpass').value;
+    if (!mail) { $('lerr').textContent = 'Escreve o teu e-mail.'; return $('lmail').focus(); }
+    if (!pass || (creating() && pass.length < 8)) { $('lerr').textContent = pass ? 'A palavra-passe precisa de pelo menos 8 caracteres.' : 'Escreve a palavra-passe.'; return $('lpass').focus(); }
+    $('lerr').textContent = '';
+    loginBusy(true);
+    const err = await Cloud.signIn(mail, pass, creating());
+    if (err) { loginBusy(false); $('lerr').textContent = err; }
+  };
+  $('lforgot').onclick = async () => {
+    const mail = loginMail();
+    if (!mail) { $('lerr').textContent = 'Escreve primeiro o teu e-mail.'; return $('lmail').focus(); }
+    loginBusy(true);
+    const err = await Cloud.forgot(mail);
+    loginBusy(false);
+    $('lerr').textContent = err || '';
+    if (!err) $('lhint').textContent = `Se houver uma conta com ${mail}, vais receber um e-mail para escolher outra palavra-passe. Vê também o spam.`;
+  };
   async function leave() {
     onStatus('busy', 'A sair');
     if (await store.signOut()) return;
