@@ -1,0 +1,403 @@
+{
+  const { EXT, MAIN } = Core;
+  const $ = id => document.getElementById(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const nf = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
+  const euro = c => nf.format(c / 100);
+  const short = c => new Intl.NumberFormat('pt-PT', { notation: 'compact', maximumFractionDigits: 1 }).format(c / 100) + ' €';
+  const typed = c => (c / 100).toFixed(2).replace('.', ',').replace(',00', '');
+  const longDate = (s, o) => new Date(s + 'T12:00').toLocaleDateString('pt-PT', o || { day: 'numeric', month: 'short', year: s.slice(0, 4) === Core.day(new Date()).slice(0, 4) ? undefined : 'numeric' });
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const remember = (k, v) => { try { if (v === undefined) return localStorage.getItem('gestor.' + k); localStorage.setItem('gestor.' + k, v); } catch { return null; } };
+
+  let docs = new Map(), store = null, ready = false;
+  let fresh = null;      // movimento acabado de criar, para o destacar na lista
+  let shown = 40;
+  let range = Number(remember('range')) || 30;
+  const jars = new Map(); // id do cofre -> os seus elementos e o seu tanque
+  const sea = new Water.Tank($('sea'), 'sea');
+  const ghost = new Water.Tank($('ghost'), 'jar');
+  ghost.set(.3, true);
+
+  const placeName = id => id === MAIN ? 'Dinheiro livre' : id === EXT ? 'Fora' : (docs.get(id)?.name || 'Cofre') + (docs.get(id)?.gone ? ' (apagado)' : '');
+
+  /* ---------- Alterações ---------- */
+
+  function complain(p) {
+    if (p.why === 'gone') return `Isto deixava dinheiro num cofre apagado: ${placeName(p.place)}.`;
+    return `Não há dinheiro que chegue em “${placeName(p.place)}”. Faltam ${euro(-p.cents)}.`;
+  }
+
+  // Todas as mudanças passam por aqui. Devolve a mensagem de erro, ou null se correu bem.
+  function commit(ops, message) {
+    const r = Core.apply(docs, ops), bad = Core.problem(r.docs);
+    if (bad) return complain(bad);
+    const before = docs;
+    docs = r.docs;
+    store.write(ops);
+    if (message) toast(message, () => { const e = commit(r.undo); toast(e || 'Anulado'); });
+    render(before);
+    return null;
+  }
+
+  let toastTimer;
+  function toast(text, undo) {
+    const t = $('toast'), b = t.lastElementChild;
+    if (t.matches(':popover-open')) t.hidePopover();
+    t.firstElementChild.textContent = text;
+    b.hidden = !undo;
+    b.onclick = () => { t.hidePopover(); undo(); };
+    t.showPopover();
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.matches(':popover-open') && t.hidePopover(), undo ? 8000 : 3500);
+  }
+
+  /* ---------- Desenho ---------- */
+
+  let shownTotal = 0, countRaf;
+  function countTo(target) {
+    cancelAnimationFrame(countRaf);
+    const from = shownTotal, start = performance.now(), out = $('total');
+    out.classList.toggle('long', euro(target).length > 12);
+    const tick = now => {
+      const k = Water.still.matches ? 1 : Math.min(1, (now - start) / 900);
+      shownTotal = Math.round(from + (target - from) * (1 - (1 - k) ** 4));
+      out.textContent = euro(shownTotal);
+      if (k < 1) countRaf = requestAnimationFrame(tick);
+    };
+    tick(start);
+  }
+
+  const coinsFor = cents => Math.max(3, Math.min(16, Math.round(Math.log10(cents / 100 + 1) * 5)));
+  function flow(tank, level, diff, live) {
+    if (live && diff > 0) tank.pour(coinsFor(diff), level);
+    else if (live && diff < 0) tank.drain(level);
+    else tank.set(level);
+  }
+
+  // before: o estado anterior, quando a mudança foi feita agora por quem está a ver.
+  function render(before) {
+    const bal = Core.balances(docs), old = before && Core.balances(before);
+    const all = Core.total(docs), free = bal.get(MAIN), pots = Core.pots(docs);
+
+    if (all !== shownTotal || !before) countTo(all);
+    $('split').textContent = !ready ? '' : !all ? 'Começa por adicionar o dinheiro que tens agora.' : pots.length ? `${euro(free)} livres e ${euro(all - free)} em cofres` : 'Tudo livre. Cria um cofre para começares a separar.';
+    flow(sea, all ? .1 + .62 * free / all : .06, old ? free - old.get(MAIN) : 0, !!old);
+
+    for (const [id, j] of jars) if (!pots.some(p => p.id === id)) { j.tank.remove(); j.box.remove(); jars.delete(id); }
+    pots.forEach((p, i) => {
+      const j = jars.get(p.id) || makeJar(p.id), have = bal.get(p.id) || 0, was = old?.get(p.id) || 0;
+      if ($('pots').children[i] !== j.box) $('pots').insertBefore(j.box, $('pots').children[i] || null);
+      if (j.color !== p.color) { j.color = p.color; j.box.style.setProperty('--c', `var(--c${p.color})`); j.tank.paint(); }
+      j.name.textContent = p.name;
+      j.name.setAttribute('aria-label', 'Editar cofre ' + p.name);
+      j.have.textContent = euro(have);
+      const pct = p.goal ? Math.floor(have / p.goal * 100) : 0;
+      j.goal.textContent = !p.goal ? (all ? `${Math.round(have / all * 100)}% do teu dinheiro` : 'Sem objetivo') : pct >= 100 ? `Cheio. Objetivo de ${euro(p.goal)}` : `${pct}% de ${euro(p.goal)}`;
+      j.take.disabled = !have;
+      const level = p.goal ? Math.min(1, have / p.goal) * .93 : all ? have / all * .93 : 0;
+      flow(j.tank, have ? Math.max(.03, level) : 0, have - was, !!old);
+      if (old && p.goal && was < p.goal && have >= p.goal) { j.tank.pour(26, .93); toastFull = p.name; }
+    });
+    $('pots').hidden = !pots.length;
+    $('nopots').hidden = !ready || !!pots.length;
+
+    renderFilter(pots);
+    renderMoves();
+    renderChart();
+    if (toastFull) { $('toast').firstElementChild.textContent = `Cofre cheio: ${toastFull}. Conseguiste!`; toastFull = null; }
+  }
+  let toastFull = null;
+
+  function makeJar(id) {
+    const box = el('article', 'pot'), canvas = el('canvas'), name = el('button', 'name'), have = el('p', 'have'), goal = el('p', 'goal');
+    const duo = el('div', 'duo'), put = el('button', '', 'Meter'), take = el('button', '', 'Tirar');
+    for (const b of [name, put, take]) b.type = 'button';
+    canvas.setAttribute('aria-hidden', 'true');
+    name.onclick = () => openPot(id);
+    put.onclick = () => openMove({ mode: 'shift', from: MAIN, to: id });
+    take.onclick = () => openMove({ mode: 'shift', from: id, to: MAIN });
+    duo.append(put, take); box.append(canvas, name, have, goal, duo);
+    $('pots').append(box);
+    const j = { box, name, have, goal, take, tank: new Water.Tank(canvas, 'jar') };
+    jars.set(id, j);
+    return j;
+  }
+
+  function fillSelect(sel, list, value) {
+    sel.replaceChildren(...list.map(([v, t]) => { const o = el('option', '', t); o.value = v; return o; }));
+    if (list.some(o => o[0] === value)) sel.value = value;
+  }
+
+  function renderFilter(pots) {
+    fillSelect($('only'), [['', 'Tudo'], [MAIN, 'Dinheiro livre'], ...pots.map(p => [p.id, p.name])], $('only').value);
+  }
+
+  const moveTitle = m => m.note || (m.from === EXT ? 'Entrada' : m.to === EXT ? 'Gasto' : m.to === MAIN ? 'Tirado do cofre' : 'Metido no cofre');
+  const movePath = m => m.from === EXT ? placeName(m.to) : m.to === EXT ? placeName(m.from) : `de ${placeName(m.from)} para ${placeName(m.to)}`;
+
+  function renderMoves() {
+    const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const q = plain($('search').value.trim()), only = $('only').value, every = Core.moves(docs);
+    const list = every.filter(m => (!only || m.from === only || m.to === only) && (!q || plain(`${moveTitle(m)} ${movePath(m)} ${euro(m.cents)} ${typed(m.cents)}`).includes(q)));
+    $('moves').replaceChildren(...list.slice(0, shown).map(m => {
+      const li = el('li', m.id === fresh ? 'new' : ''), b = el('button');
+      b.type = 'button';
+      b.append(el('b', '', moveTitle(m)), el('small', '', `${longDate(m.date)}, ${movePath(m)}`),
+        el('strong', '', (m.from === EXT ? '+' : m.to === EXT ? '−' : '') + euro(m.cents)));
+      b.onclick = () => openMove({ id: m.id });
+      li.append(b);
+      return li;
+    }));
+    fresh = null;
+    $('more').hidden = list.length <= shown;
+    $('nomoves').hidden = !ready || !!list.length;
+    $('nomoves').textContent = every.length ? 'Nenhum movimento corresponde à procura.' : 'Ainda não há movimentos. O que adicionares ou gastares aparece aqui.';
+  }
+
+  /* ---------- Gráfico ---------- */
+
+  let plot = null;
+  function renderChart() {
+    const svg = $('chart'), h = Core.history(docs, range, new Date());
+    $('entered').textContent = euro(h.entered);
+    $('left').textContent = euro(h.left);
+    $('net').textContent = (h.entered > h.left ? '+' : '') + euro(h.entered - h.left);
+    for (const b of $('range').children) b.setAttribute('aria-pressed', Number(b.dataset.n) === range);
+    const W = svg.clientWidth, H = svg.clientHeight;
+    if (!W) return;
+    const top = Math.max(...h.points.map(p => p.cents), 1000);
+    const pow = 10 ** Math.floor(Math.log10(top / 2)), step = [1, 2, 2.5, 5, 10].map(k => k * pow).find(k => k * 2 >= top);
+    const L = 64, R = W - 8, T = 12, B = H - 28, n = h.points.length;
+    const x = i => L + (R - L) * i / (n - 1), y = c => B - (B - T) * c / (step * 2);
+    const line = h.points.map((p, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p.cents).toFixed(1)).join('');
+    const tag = (i, a) => `<text x="${x(i)}" y="${H - 6}" text-anchor="${a}">${longDate(h.points[i].date, { day: 'numeric', month: 'short' })}</text>`;
+    // Só entram aqui números e datas já validados, nunca texto escrito por alguém.
+    svg.innerHTML = [0, 1, 2].map(k => `<line class="grid" x1="${L}" x2="${R}" y1="${y(k * step)}" y2="${y(k * step)}"/><text x="${L - 10}" y="${y(k * step) + 4}" text-anchor="end">${short(k * step)}</text>`).join('')
+      + tag(0, 'start') + tag(n >> 1, 'middle') + tag(n - 1, 'end')
+      + `<path class="area" d="${line}L${R} ${B}L${L} ${B}Z"/><path class="curve" pathLength="1" d="${line}"/><g hidden><line class="cross" y1="${T}" y2="${B}"/><circle class="dot" r="5"/></g>`;
+    svg.setAttribute('aria-label', `Total nos últimos ${n} dias: de ${euro(h.points[0].cents)} para ${euro(h.points[n - 1].cents)}. Usa as setas para ver cada dia.`);
+    plot = { h, x, y, L, R, n, W, i: n - 1 };
+    $('tip').hidden = true;
+  }
+  function point(i) {
+    if (!plot) return;
+    plot.i = i = Math.max(0, Math.min(plot.n - 1, i));
+    const p = plot.h.points[i], g = $('chart').lastElementChild, tip = $('tip'), px = plot.x(i), py = plot.y(p.cents);
+    g.removeAttribute('hidden');
+    g.firstChild.setAttribute('x1', px); g.firstChild.setAttribute('x2', px);
+    g.lastChild.setAttribute('cx', px); g.lastChild.setAttribute('cy', py);
+    tip.firstElementChild.textContent = euro(p.cents);
+    tip.lastElementChild.textContent = longDate(p.date);
+    tip.hidden = false;
+    const w = tip.offsetWidth, left = px + 14 + w > plot.W ? px - 14 - w : px + 14;
+    tip.style.transform = `translate(${Math.max(0, left)}px, ${Math.max(0, py - 60)}px)`;
+  }
+  const unpoint = () => { $('tip').hidden = true; $('chart').lastElementChild?.setAttribute('hidden', ''); };
+  const aim = e => plot && point(Math.round((e.clientX - $('chart').getBoundingClientRect().left - plot.L) / (plot.R - plot.L) * (plot.n - 1)));
+  $('chart').addEventListener('pointermove', aim);
+  $('chart').addEventListener('pointerdown', aim);
+  $('chart').addEventListener('pointerleave', unpoint);
+  $('chart').addEventListener('focus', e => e.target.matches(':focus-visible') && point(plot?.n - 1));
+  $('chart').addEventListener('blur', unpoint);
+  $('chart').addEventListener('keydown', e => {
+    const d = { ArrowLeft: -1, ArrowRight: 1, Home: -999, End: 999 }[e.key];
+    if (d) { e.preventDefault(); point(plot.i + d); }
+  });
+  let chartW = 0;
+  const chartSize = new ResizeObserver(() => { const w = $('chart').clientWidth; if (w !== chartW) { chartW = w; renderChart(); } });
+  chartSize.observe($('chart'));
+
+  /* ---------- Janela de movimento ---------- */
+
+  let editing = null; // { type: 'move', mode, id? } ou { type: 'pot', id? }
+  let dateTouched = false;
+
+  function openMove(o) {
+    const m = o.id && docs.get(o.id);
+    if (o.id && !m) return;
+    const mode = m ? (m.from === EXT ? 'add' : m.to === EXT ? 'spend' : 'shift') : o.mode;
+    editing = { type: 'move', mode, id: o.id };
+    const from = m ? m.from : o.from, to = m ? m.to : o.to, bal = Core.balances(docs);
+    const places = [[MAIN, `Dinheiro livre (${euro(bal.get(MAIN))})`], ...Core.pots(docs).map(p => [p.id, `${p.name} (${euro(bal.get(p.id) || 0)})`])];
+    for (const g of [from, to]) if (docs.get(g)?.gone) places.push([g, placeName(g)]);
+    fillSelect($('mfrom'), places, from || MAIN);
+    fillSelect($('mto'), places, to || (mode === 'shift' && places[1] ? places[1][0] : MAIN));
+    $('lfrom').hidden = mode === 'add'; $('lto').hidden = mode === 'spend';
+    const pot = !m && mode === 'shift' && (to && to !== MAIN ? 'Meter em ' + placeName(to) : from && from !== MAIN ? 'Tirar de ' + placeName(from) : '');
+    $('mtitle').textContent = m ? 'Editar movimento' : pot || { add: 'Adicionar dinheiro', spend: 'Registar gasto', shift: 'Mover dinheiro' }[mode];
+    $('mok').textContent = m ? 'Guardar' : { add: 'Adicionar', spend: 'Gastar', shift: 'Mover' }[mode];
+    $('mcents').value = m ? typed(m.cents) : '';
+    $('mnote').value = m ? m.note : '';
+    $('mdate').value = m ? m.date : Core.day(new Date());
+    dateTouched = !!m;
+    $('mdel').hidden = !m; $('merr').textContent = '';
+    quick();
+    $('mdlg').showModal();
+    $('mcents').focus();
+  }
+
+  function quick() {
+    const mode = editing.mode, chips = [10, 20, 50, 100].map(n => ['+' + n + ' €', () => $('mcents').value = typed((Core.parseMoney($('mcents').value) || 0) + n * 100)]);
+    if (mode !== 'add' && !editing.id) chips.push(['Tudo', () => $('mcents').value = typed(Core.balances(docs).get($('mfrom').value) || 0)]);
+    $('quick').replaceChildren(...chips.map(([t, f]) => { const b = el('button', '', t); b.type = 'button'; b.onclick = () => { f(); $('merr').textContent = ''; }; return b; }));
+  }
+
+  $('mdate').addEventListener('input', () => { dateTouched = true; });
+  $('mform').addEventListener('submit', e => {
+    e.preventDefault();
+    if (!editing) return;
+    const { mode, id } = editing, prev = id && docs.get(id), today = Core.day(new Date());
+    const fail = (t, f) => { $('merr').textContent = t; f?.focus(); };
+    const cents = Core.parseMoney($('mcents').value);
+    if (!cents) return fail('Escreve um valor maior do que zero, por exemplo 25,50.', $('mcents'));
+    const doc = Core.clean({
+      kind: 'move', cents, note: $('mnote').value, at: prev ? prev.at : Date.now(),
+      from: mode === 'add' ? EXT : $('mfrom').value, to: mode === 'spend' ? EXT : $('mto').value,
+      date: dateTouched ? $('mdate').value : today,
+    });
+    if (!doc) return $('mfrom').value === $('mto').value && mode === 'shift' ? fail('Escolhe dois sítios diferentes.', $('mto')) : fail('Escolhe uma data.', $('mdate'));
+    if (doc.date > today) return fail('A data não pode ser no futuro.', $('mdate'));
+    fresh = id || newId();
+    const err = commit([{ id: fresh, doc }], id ? 'Movimento alterado' : { add: `Adicionaste ${euro(cents)}`, spend: `Gastaste ${euro(cents)}`, shift: `Moveste ${euro(cents)}` }[mode]);
+    if (err) { fresh = null; return fail(err, $('mcents')); }
+    close($('mdlg'));
+  });
+  $('mdel').onclick = () => {
+    const err = commit([{ id: editing.id, doc: null }], 'Movimento apagado');
+    if (err) $('merr').textContent = 'Não dá para apagar. ' + err; else close($('mdlg'));
+  };
+
+  /* ---------- Janela de cofre ---------- */
+
+  $('pcolors').append(...['Azul', 'Laranja', 'Turquesa', 'Amarelo', 'Rosa', 'Verde', 'Violeta', 'Vermelho'].map((n, i) => {
+    const l = el('label'), r = el('input');
+    Object.assign(r, { type: 'radio', name: 'color', id: 'color' + i, value: i, title: n, ariaLabel: n });
+    r.style.setProperty('--c', `var(--c${i})`);
+    l.append(r);
+    return l;
+  }));
+
+  function openPot(id, name) {
+    const p = id && docs.get(id), pots = Core.pots(docs);
+    if (id && !p) return;
+    editing = { type: 'pot', id };
+    $('ptitle').textContent = p ? 'Editar cofre' : 'Criar cofre';
+    $('pok').textContent = p ? 'Guardar' : 'Criar cofre';
+    $('pname').value = p ? p.name : name || '';
+    $('pgoal').value = p?.goal ? typed(p.goal) : '';
+    const used = pots.map(q => q.color), open = [...Array(Core.COLORS).keys()].find(c => !used.includes(c));
+    $('color' + (p ? p.color : open ?? pots.length % Core.COLORS)).checked = true;
+    $('pdel').hidden = !p; $('perr').textContent = '';
+    $('pdlg').showModal();
+    $(name ? 'pgoal' : 'pname').focus();
+  }
+  $('pform').addEventListener('submit', e => {
+    e.preventDefault();
+    if (!editing) return;
+    const id = editing.id, prev = id && docs.get(id), raw = $('pgoal').value.trim(), goal = raw ? Core.parseMoney(raw) : 0;
+    const fail = (t, f) => { $('perr').textContent = t; f.focus(); };
+    if (!$('pname').value.trim()) return fail('Dá um nome ao cofre.', $('pname'));
+    if (goal === null) return fail('Escreve o objetivo em euros, por exemplo 1500.', $('pgoal'));
+    const doc = Core.clean({ kind: 'pot', name: $('pname').value, goal, color: Number($('pform').elements.color.value), at: prev ? prev.at : Date.now() });
+    const err = commit([{ id: id || newId(), doc }], id ? 'Cofre alterado' : `Cofre criado: ${doc.name}`);
+    if (err) return fail(err, $('pname'));
+    close($('pdlg'));
+  });
+  // Apagar um cofre devolve o que lá está ao dinheiro livre. O nome fica para o histórico.
+  $('pdel').onclick = () => {
+    const id = editing.id, pot = docs.get(id), have = Core.balances(docs).get(id) || 0, ops = [];
+    if (have) ops.push({ id: newId(), doc: { kind: 'move', from: id, to: MAIN, cents: have, note: 'Cofre apagado', date: Core.day(new Date()), at: Date.now() } });
+    ops.push({ id, doc: { ...pot, gone: true } });
+    const err = commit(ops, have ? `Cofre apagado. ${euro(have)} voltaram ao dinheiro livre` : 'Cofre apagado');
+    if (err) $('perr').textContent = err; else close($('pdlg'));
+  };
+
+  /* ---------- Botões ---------- */
+
+  function close(d) { d.close(); }
+  for (const d of [$('mdlg'), $('pdlg')]) {
+    d.addEventListener('close', () => { editing = null; });
+    d.addEventListener('pointerdown', e => { if (e.target === d) close(d); });
+    d.querySelector('[data-close]').onclick = () => close(d);
+  }
+  $('add').onclick = () => openMove({ mode: 'add' });
+  $('spend').onclick = () => openMove({ mode: 'spend' });
+  $('shift').onclick = () => Core.pots(docs).length ? openMove({ mode: 'shift' }) : openPot();
+  $('newpot').onclick = () => openPot();
+  $('ideas').append(...['Férias', 'Emergência', 'Carro', 'Casa', 'Prendas'].map(n => { const b = el('button', '', n); b.type = 'button'; b.onclick = () => ready && openPot(null, n); return b; }));
+  $('range').onclick = e => { const n = Number(e.target.dataset.n); if (n) { range = n; remember('range', n); renderChart(); } };
+  $('search').oninput = $('only').onchange = () => { shown = 40; renderMoves(); };
+  $('more').onclick = () => { shown += 100; renderMoves(); };
+  $('status').onclick = () => store?.retry();
+
+  $('save').onclick = async () => {
+    const data = JSON.stringify({ gestor: 1, docs: Object.fromEntries(docs) }, null, 1), filename = `gestor-${Core.day(new Date())}.json`;
+    if (self.claude?.use) {
+      const d = await claude.use('downloads');
+      if (!d) return toast('Não dá para guardar cópias aqui.');
+      try { await d.save({ filename, data }); toast('Cópia guardada'); } catch (e) { if (e?.code !== 'declined') toast('A cópia não foi guardada.'); }
+      return;
+    }
+    const a = el('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = filename; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  $('load').onclick = () => $('file').click();
+  $('file').onchange = async e => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    let next;
+    try {
+      const j = JSON.parse(await f.text());
+      if (j.gestor !== 1) throw 0;
+      next = Object.entries(j.docs).filter(([id]) => /^[\w-]{1,60}$/.test(id)).map(([id, d]) => ({ id, doc: Core.clean(d) })).filter(o => o.doc);
+    } catch { return toast('Esse ficheiro não é uma cópia do gestor.'); }
+    const keep = new Set(next.map(o => o.id));
+    const err = commit([...[...docs.keys()].filter(id => !keep.has(id)).map(id => ({ id, doc: null })), ...next], 'Cópia reposta');
+    if (err) toast('A cópia não bate certo. ' + err);
+  };
+
+  const repaint = () => requestAnimationFrame(Water.repaint);
+  new MutationObserver(repaint).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', repaint);
+
+  /* ---------- Arranque ---------- */
+
+  // Se a página for atualizada com uma janela aberta, volta a abri-la com o que estava escrito.
+  const FIELDS = { move: ['mcents', 'mfrom', 'mto', 'mnote', 'mdate'], pot: ['pname', 'pgoal'] };
+  let restore = null;
+  self.claude?.hot?.snapshot?.(() => editing ? { editing, dateTouched, color: $('pform').elements.color.value, v: FIELDS[editing.type].map(i => $(i).value) } : {});
+  self.claude?.hot?.ready?.(d => { restore = d?.editing ? d : null; if (ready) reopen(); });
+  function reopen() {
+    const d = restore;
+    restore = null;
+    if (!d || editing) return;
+    if (d.editing.type === 'move') openMove(d.editing); else openPot(d.editing.id);
+    if (!editing) return;
+    FIELDS[d.editing.type].forEach((i, k) => { $(i).value = d.v[k]; });
+    if (d.editing.type === 'pot') $('color' + d.color).checked = true;
+    dateTouched = d.dateTouched;
+  }
+
+  function onData(raw) {
+    const next = new Map();
+    for (const [id, d] of raw) { const c = Core.clean(d); if (c) next.set(id, c); }
+    // O eco do que acabámos de gravar não traz nada de novo: redesenhar cortava a animação.
+    const same = ready && next.size === docs.size && [...next].every(([id, d]) => JSON.stringify(d) === JSON.stringify(Core.clean(docs.get(id))));
+    if (same) return;
+    docs = next; ready = true;
+    render();
+    queueMicrotask(() => {
+      for (const i of ['add', 'spend', 'shift', 'newpot', 'load']) $(i).disabled = !store;
+      if (store) reopen();
+    });
+  }
+  function onStatus(kind, text) { $('status').textContent = kind === 'retry' ? text + '. Tentar de novo' : text; $('status').disabled = kind !== 'retry'; }
+
+  render();
+  openStore(onData, onStatus).then(s => {
+    store = s;
+    if (ready) { for (const i of ['add', 'spend', 'shift', 'newpot', 'load']) $(i).disabled = false; reopen(); }
+  });
+}
