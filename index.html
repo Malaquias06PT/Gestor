@@ -109,7 +109,16 @@
     <label>Objetivo em euros (opcional)<input id="pgoal" inputmode="decimal" autocomplete="off" placeholder="Sem objetivo" maxlength="16"></label>
     <fieldset><legend>Cor do líquido</legend><div id="pcolors" class="colors"></div></fieldset>
     <p id="perr" class="err" role="alert"></p>
-    <div class="end"><button id="pdel" class="danger" type="button">Apagar</button><button type="button" data-close>Cancelar</button><button id="pok" class="gold" type="submit"></button></div>
+    <div class="end"><button id="pdel" class="danger" type="button">Eliminar</button><button type="button" data-close>Cancelar</button><button id="pok" class="gold" type="submit"></button></div>
+  </form>
+</dialog>
+
+<dialog id="ddlg" aria-labelledby="dtitle" aria-describedby="dtext">
+  <form id="dform" method="dialog" novalidate>
+    <h2 id="dtitle"></h2>
+    <p id="dtext"></p>
+    <p id="derr" class="err" role="alert"></p>
+    <div class="end"><button type="button" data-close>Cancelar</button><button class="kill" type="submit">Eliminar cofre</button></div>
   </form>
 </dialog>
 

@@ -36,12 +36,12 @@
   const ghost = new Water.Tank($('ghost'), 'jar');
   ghost.set(.3, true);
 
-  const placeName = id => id === MAIN ? 'Dinheiro livre' : id === EXT ? 'Fora' : (docs.get(id)?.name || 'Cofre') + (docs.get(id)?.gone ? ' (apagado)' : '');
+  const placeName = id => id === MAIN ? 'Dinheiro livre' : id === EXT ? 'Fora' : (docs.get(id)?.name || 'Cofre') + (docs.get(id)?.gone ? ' (eliminado)' : '');
 
   /* ---------- Alterações ---------- */
 
   function complain(p) {
-    if (p.why === 'gone') return `Isto deixava dinheiro num cofre apagado: ${placeName(p.place)}.`;
+    if (p.why === 'gone') return `Isto deixava dinheiro num cofre eliminado: ${placeName(p.place)}.`;
     return `Não há dinheiro que chegue em “${placeName(p.place)}”. Faltam ${euro(-p.cents)}.`;
   }
 
@@ -108,6 +108,8 @@
       if (j.color !== p.color) { j.color = p.color; j.box.style.setProperty('--c', `var(--c${p.color})`); j.tank.paint(); }
       j.name.textContent = p.name;
       j.name.setAttribute('aria-label', 'Editar cofre ' + p.name);
+      j.edit.setAttribute('aria-label', 'Editar ' + p.name);
+      j.del.setAttribute('aria-label', 'Eliminar ' + p.name);
       j.have.textContent = euro(have);
       const pct = p.goal ? Math.floor(have / p.goal * 100) : 0;
       j.goal.textContent = !p.goal ? (all ? `${Math.round(have / all * 100)}% do teu dinheiro` : 'Sem objetivo') : pct >= 100 ? `Cheio. Objetivo de ${euro(p.goal)}` : `${pct}% de ${euro(p.goal)}`;
@@ -129,15 +131,16 @@
 
   function makeJar(id) {
     const box = el('article', 'pot'), canvas = el('canvas'), name = el('button', 'name'), have = el('p', 'have'), goal = el('p', 'goal');
-    const duo = el('div', 'duo'), put = el('button', '', 'Meter'), take = el('button', '', 'Tirar');
-    for (const b of [name, put, take]) b.type = 'button';
+    const duo = el('div', 'duo'), put = el('button', '', 'Meter'), take = el('button', '', 'Tirar'), edit = el('button', 'quiet', 'Editar'), del = el('button', 'quiet danger', 'Eliminar');
+    for (const b of [name, put, take, edit, del]) b.type = 'button';
     canvas.setAttribute('aria-hidden', 'true');
-    name.onclick = () => openPot(id);
+    name.onclick = edit.onclick = () => openPot(id);
+    del.onclick = () => askDelete(id);
     put.onclick = () => openMove({ mode: 'shift', from: MAIN, to: id });
     take.onclick = () => openMove({ mode: 'shift', from: id, to: MAIN });
-    duo.append(put, take); box.append(canvas, name, have, goal, duo);
+    duo.append(put, take, edit, del); box.append(canvas, name, have, goal, duo);
     $('pots').append(box);
-    const j = { box, name, have, goal, take, tank: new Water.Tank(canvas, 'jar') };
+    const j = { box, name, have, goal, take, edit, del, tank: new Water.Tank(canvas, 'jar') };
     jars.set(id, j);
     return j;
   }
@@ -355,15 +358,32 @@
     if (err) return fail(err, $('pname'));
     close($('pdlg'));
   });
-  // Apagar um cofre devolve o que lá está ao dinheiro livre. O nome fica para o histórico.
-  $('pdel').onclick = () => {
-    const id = editing.id, pot = docs.get(id), have = Core.balances(docs).get(id) || 0, ops = [];
-    if (have) ops.push({ id: newId(), doc: { kind: 'move', from: id, to: MAIN, cents: have, note: 'Cofre apagado', date: Core.day(new Date()), at: Date.now() } });
-    ops.push({ id, doc: { ...pot, gone: true } });
-    for (const p of Core.plans(docs)) if (p.from === id || p.to === id) ops.push({ id: p.id, doc: null });
-    const err = commit(ops, have ? `Cofre apagado. ${euro(have)} voltaram ao dinheiro livre` : 'Cofre apagado');
-    if (err) $('perr').textContent = err; else close($('pdlg'));
-  };
+  $('pdel').onclick = () => { const id = editing.id; close($('pdlg')); askDelete(id); };
+
+  /* ---------- Eliminar cofre ---------- */
+
+  // O que lá está volta ao dinheiro livre. O nome fica guardado, para o histórico continuar a fazer sentido.
+  let doomed = null;
+  const plansOf = id => Core.plans(docs).filter(p => p.from === id || p.to === id);
+  function askDelete(id) {
+    const pot = docs.get(id), have = Core.balances(docs).get(id) || 0, n = plansOf(id).length;
+    if (!pot || pot.gone) return;
+    doomed = id;
+    $('dtitle').textContent = `Eliminar “${pot.name}”?`;
+    $('dtext').textContent = (have ? `Não perdes dinheiro: ${euro(have)} voltam ao dinheiro livre.` : 'Este cofre está vazio.')
+      + (n ? ` ${n === 1 ? 'O valor mensal ligado a este cofre também é eliminado' : `Os ${n} valores mensais ligados a este cofre também são eliminados`}.` : '');
+    $('derr').textContent = '';
+    $('ddlg').showModal();
+  }
+  $('dform').addEventListener('submit', e => {
+    e.preventDefault();
+    const id = doomed, pot = docs.get(id), have = Core.balances(docs).get(id) || 0, ops = [];
+    if (!pot || pot.gone) return close($('ddlg'));
+    if (have) ops.push({ id: newId(), doc: { kind: 'move', from: id, to: MAIN, cents: have, note: 'Cofre eliminado', date: Core.day(new Date()), at: Date.now() } });
+    ops.push({ id, doc: { ...pot, gone: true } }, ...plansOf(id).map(p => ({ id: p.id, doc: null })));
+    const err = commit(ops, have ? `Cofre eliminado. ${euro(have)} voltaram ao dinheiro livre` : 'Cofre eliminado');
+    if (err) $('derr').textContent = err; else close($('ddlg'));
+  });
 
   /* ---------- Janela de valor mensal ---------- */
 
@@ -429,7 +449,7 @@
   /* ---------- Botões ---------- */
 
   function close(d) { d.close(); }
-  for (const d of [$('mdlg'), $('pdlg'), $('rdlg')]) {
+  for (const d of [$('mdlg'), $('pdlg'), $('rdlg'), $('ddlg')]) {
     d.addEventListener('close', () => { editing = null; });
     d.addEventListener('pointerdown', e => { if (e.target === d) close(d); });
     d.querySelector('[data-close]').onclick = () => close(d);
